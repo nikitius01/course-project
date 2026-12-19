@@ -19,15 +19,7 @@ export const roles: Row = {
   DISPATCHER: 'Диспетчер',
   ADMIN: 'Администратор',
 };
-export const lessons: Row = {
-  LECTURE: 'Лекция',
-  LAB: 'Лабораторная',
-  PRACTICE: 'Практика',
-  SEMINAR: 'Семинар',
-  CONSULTATION: 'Консультация',
-  EXAM: 'Экзамен',
-  CREDIT: 'Зачёт',
-};
+export { lessons } from '../../shared/lessons';
 export const rooms: Row = {
   GENERAL: 'Обычная',
   LECTURE: 'Лекционная',

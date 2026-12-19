@@ -66,7 +66,7 @@
 | PUT /me/password | currentPassword, newPassword. Заменить пароль и отозвать старые сеансы |
 | GET /calendar | from, to, scope, необязательные groupId, teacherId, buildingId, roomId. Вернуть revision, publicationState, lessons, changes и activeCount |
 | GET /calendar/lessons/{id} | Сведения о конкретном занятии по дате, исходные и действующие реквизиты |
-| GET /calendar/export | Те же фильтры, revision и format=pdf либо xlsx. Если ревизия изменилась, вернуть 409 |
+| GET /calendar/export | Те же фильтры, обязательные `revision` из ответа календаря и `format=pdf` либо `format=xlsx`. Ответ 200 с вложением. При изменении ревизии или отсутствии публикации — 409 `STALE_EXPORT`. Повторно запросите календарь и проверьте выборку |
 | GET /me/workload | from, to. Итоги преподавателя по дисциплинам, видам занятий и группам |
 | GET /me/blocks, POST /me/blocks | Личные ограничения за период или создание по date, slotId и необязательной reason |
 | DELETE /me/blocks/{id} | Снять собственное ограничение после проверки владельца |

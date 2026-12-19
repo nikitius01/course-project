@@ -1,3 +1,4 @@
+import { exportFile } from '../infrastructure/export.ts';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../infrastructure/database.ts';
 import { absent, calendar, lesson, semester, type Period, type Filter } from '../infrastructure/calendar.ts';
@@ -19,12 +20,35 @@ type Params = { id: string };
 type Block = { date: string; slotId: number; reason?: string };
 
 export function registerCalendar(api: FastifyInstance, db: Database) {
-  api.get<{ Querystring: Filter }>(prefix + '/calendar', { config: read, schema: { querystring: fields({
+  const filters = {
     ...period, scope: { enum: ['mine','group','teacher','room'] }, groupId: id, teacherId: id,
     roomId: id, buildingId: id, q: search
-  }, ['from','to','scope']) } }, async req => {
-    for (const [k,v] of Object.entries(req.query)) if (k.endsWith('Id')) checkId(v);
+  };
+  const required = ['from','to','scope'];
+  function validate(query: Filter) {
+    for (const [k,v] of Object.entries(query)) if (k.endsWith('Id')) checkId(v);
+  }
+  api.get<{ Querystring: Filter }>(prefix + '/calendar', { config: read,
+    schema: { querystring: fields(filters, required) } }, async req => {
+    validate(req.query);
     return calendar(db, req.auth!.user, req.query);
+  });
+  type Export = Filter & { revision: string; format: 'pdf' | 'xlsx' };
+  api.get<{ Querystring: Export }>(prefix + '/calendar/export', {
+    config: { permission: 'calendar.export' },
+    schema: { querystring: fields({ ...filters, revision: { type: 'string', pattern: '^[0-9]{1,19}$' },
+      format: { enum: ['pdf','xlsx'] } }, [...required, 'revision', 'format']) }
+  }, async (req,reply) => {
+    const { revision, format, ...filter } = req.query;
+    validate(filter);
+    const data = await calendar(db, req.auth!.user, filter);
+    if (revision !== data.revision || data.publicationState === 'UNPUBLISHED')
+      throw new AppError(409, 'STALE_EXPORT', 'Расписание изменилось. Обновите календарь.');
+    const file = await exportFile(data, filter, format);
+    return reply.type(format === 'pdf' ? 'application/pdf' :
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('Content-Disposition', `attachment; filename="schedule-${filter.from}-${filter.to}.${format}"`)
+      .send(file);
   });
   api.get<{ Params: Params }>(prefix + '/calendar/lessons/:id', { config: read },
     async (req,reply) => {

@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, SlidersHorizontal, MapPin, CalendarDays } from 'lucide-react';
+import { Download, ChevronLeft, ChevronRight, SlidersHorizontal, MapPin, CalendarDays } from 'lucide-react';
 import {
   type Row,
   api,
@@ -154,6 +154,92 @@ export default function Calendar() {
   if (!term) return <p>Семестр ещё не создан</p>;
   return <Grid {...{ u, l, params, set, nav, loc, filters, show, f, now, mine, term }} />;
 }
+function CalendarExport({ params, data, refresh, pending }: Row) {
+  const [snapshot, setSnapshot] = useState<Row | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
+  const period = new URLSearchParams(params);
+  const from = period.get('from')!,
+    to = period.get('to')!;
+  async function download(format: 'pdf' | 'xlsx') {
+    setBusy(true);
+    setError('');
+    try {
+      const url = '/api/v1/calendar/export?' + params + '&' + query({ revision: snapshot!.revision, format });
+      const response = await fetch(url);
+      if (response.status === 401) window.dispatchEvent(new Event('expired'));
+      if (response.status === 409) {
+        setStale(true);
+        return;
+      }
+      if (!response.ok) throw Error();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await response.blob());
+      a.download = `schedule-${from}-${to}.${format}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch {
+      setError('Не удалось скачать файл. Проверьте подключение и повторите попытку.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        disabled={pending || busy || !data?.revision || data.publicationState === 'UNPUBLISHED'}
+        onClick={() => {
+          setSnapshot(data);
+          setError('');
+          setStale(false);
+        }}
+      >
+        <Download /> Экспорт
+      </button>
+      {snapshot && (
+        <Modal title="Экспорт расписания" close={() => setSnapshot(null)}>
+          <div className="inset">
+            <b>
+              {fmt(from)} — {fmt(to)}
+            </b>
+            <p style={{ overflowWrap: 'anywhere' }}>{snapshot.description}</p>
+            Действующих пар · {snapshot.activeCount} · Изменений · {snapshot.changes.length}
+            {snapshot.publicationState === 'PARTIAL' && <p>В файл войдут только опубликованные занятия.</p>}
+          </div>
+          {stale ? (
+            <div role="alert">
+              <p>Расписание изменилось. Обновите календарь и проверьте выборку.</p>
+              <button
+                onClick={() => {
+                  setSnapshot(null);
+                  refresh();
+                }}
+              >
+                Обновить календарь
+              </button>
+            </div>
+          ) : (
+            <>
+              <p>Для печати откройте скачанный PDF. В Excel занятия и изменения будут на отдельных листах.</p>
+              <div className="row">
+                <button className="primary" disabled={busy} onClick={() => download('pdf')}>
+                  Скачать PDF
+                </button>
+                <button disabled={busy} onClick={() => download('xlsx')}>
+                  Скачать Excel
+                </button>
+              </div>
+              {busy && <p role="status">Готовим файл…</p>}
+              {error && <p role="alert">{error}</p>}
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }: Row) {
   const start = term.startsOn,
     end = term.endsOn,
@@ -179,9 +265,8 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
     roomId = f.roomId || (scope === 'room' ? l.rooms[0]?.id : '');
   const from = view === 'term' ? start : view === 'week' ? week : date,
     to = view === 'term' ? end : view === 'week' ? clamp(add(week, 6)) : date;
-  const q = useData(
-      'calendar?' + query({ scope, from, to, groupId, teacherId, roomId, buildingId: f.buildingId, q: f.q }),
-    ),
+  const selection = query({ scope, from, to, groupId, teacherId, roomId, buildingId: f.buildingId, q: f.q });
+  const q = useData('calendar?' + selection),
     data = q.data;
   const dates = Array.from(
     { length: Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 },
@@ -325,10 +410,19 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
               </>
             )}
           </div>
-          <button onClick={() => show(!filters)}>
-            <SlidersHorizontal />
-            Фильтры
-          </button>
+          <div className="row">
+            <CalendarExport
+              key={selection}
+              params={selection}
+              data={data}
+              refresh={q.refetch}
+              pending={q.isFetching || q.isError}
+            />
+            <button onClick={() => show(!filters)}>
+              <SlidersHorizontal />
+              Фильтры
+            </button>
+          </div>
         </div>
         {(now < start || now > end) && (
           <p>

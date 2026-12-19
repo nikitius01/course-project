@@ -146,11 +146,25 @@ try {
     .click();
   await visible('.agenda .lesson');
   await p.setViewportSize({ width: 360, height: 800 });
+  await click('Экспорт');
+  for (const [label, ext] of [['Скачать PDF','pdf'],['Скачать Excel','xlsx']]) {
+    const [download] = await Promise.all([p.waitForEvent('download'),click(label)]);
+    assert(download.suggestedFilename().endsWith('.'+ext));
+    assert.equal(await download.failure(),null);
+  }
+  assert(await p.evaluate(() => document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth));
+  await p.keyboard.press('Escape');
   await p.locator('.agenda .lesson').first().click();
   await visible('dialog form');
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= 360));
   await p.keyboard.press('Escape');
   await p.setViewportSize({ width: 1280, height: 820 });
+  await p.route('**/calendar/export?*', route => route.fulfill({ status: 409 }), { times: 1 });
+  await p.getByRole('button', { name: 'Экспорт' }).press('Enter');
+  await p.getByRole('button', { name: 'Скачать PDF' }).press('Enter');
+  await click('Обновить календарь');
+  await p.locator('dialog').waitFor({state:'detached'});
+  console.log('Экспорт PDF и XLSX на 360 px, обновление после 409 с клавиатуры OK');
   await link('Журнал');
   await visible('table');
   assert.equal(await p.locator('tbody tr').count(), 4);

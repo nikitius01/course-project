@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
@@ -28,6 +29,7 @@ async function fixture(database: string) {
         headers: { origin, cookie, 'x-csrf-token': r.json().csrfToken, ...(tag ? { 'if-match': tag } : {}) },
         ...(payload ? { payload } : {}) });
       assert.equal(result.statusCode, expected, path + ' ' + result.body.slice(0,200));
+      if (result.headers['content-disposition']) return result.rawPayload;
       return result.body ? result.json() : null;
     };
   }
@@ -40,6 +42,40 @@ const term = 'from=2026-08-31&to=2026-12-26';
 const day = 'from=2026-08-31&to=2026-08-31';
 const week = 'from=2026-08-31&to=2026-09-05';
 const mine = 'calendar?scope=mine&';
+
+test('T29. Экспорт учитывает ревизию, права, границы периода и изменения', async () => {
+  const query = 'calendar/export?scope=mine&';
+  const revision = (await a.student(mine + week)).revision;
+  const file = (range: string) => query + range + '&revision=' + revision;
+  const read = async (range: string) => {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await a.student(file(range) + '&format=xlsx'));
+    return book;
+  };
+  const book = await read(week);
+  const active = book.getWorksheet('Занятия')!;
+  assert.equal(active.rowCount, 28);
+  assert.equal(active.getCell('A5').value instanceof Date, true);
+  assert.equal(active.getCell('C5').numFmt, 'hh:mm');
+  assert.equal(active.getCell('E5').value, 'Базы данных');
+  assert.equal(book.getWorksheet('Изменения')!.rowCount, 6);
+  assert(!JSON.stringify(book.model).includes('Разовая замена'));
+  const first = await read(day);
+  assert.equal(first.worksheets[0]!.rowCount, 7);
+  assert.equal(first.worksheets[1]!.rowCount, 6);
+  assert.equal((await read('from=2026-09-01&to=2026-09-01')).worksheets[0]!.rowCount, 9);
+  const cancel = await read('from=2026-09-07&to=2026-09-07');
+  assert.equal(cancel.worksheets[1]!.getCell('A5').value,'Отмена');
+  assert.equal(cancel.worksheets[1]!.getCell('L5').value,null);
+  assert.equal((await read(day+'&q=19')).worksheets[0]!.rowCount,5);
+  const pdf = await a.student(file(week)+'&format=pdf');
+  assert.equal(pdf.subarray(0,4).toString(),'%PDF');
+  await a.student(query+week+'&format=pdf&revision=999999',409);
+  await a.student(query+week+'&format=pdf',400);
+  await b.student('calendar/export?scope=group&groupId=4&'+week+'&format=xlsx&revision=1',404);
+  await b.student(query+'from=2027-02-01&to=2027-05-01&format=pdf&revision='+
+    (await b.student(mine+'from=2027-02-01&to=2027-05-01')).revision,409);
+});
 
 test('T05, T06, T13. А — день, неделя, семестр, карточка переноса и отмена', async () => {
   const first = await a.student(mine + day);

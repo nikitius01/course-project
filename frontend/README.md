@@ -2,7 +2,7 @@
 
 [Экраны](../docs/screens.md) · [API](../docs/api.md)
 
-Стек интерфейса — React, TypeScript, Vite, React Router, TanStack Query и CSS Modules. Клиент собирается командой `npm run build` и обслуживается Fastify на одном адресе с API. [Запуск на macOS](../docs/macos.md). Экспорт PDF и XLSX запланирован на этап 12.
+Стек интерфейса — React, TypeScript, Vite, React Router, TanStack Query и CSS Modules. Клиент собирается командой `npm run build` и обслуживается Fastify на одном адресе с API. [Запуск на macOS](../docs/macos.md). В календаре доступен экспорт текущей выборки в PDF и XLSX.
 
 | Путь | Роль | Основные данные |
 |---|---|---|

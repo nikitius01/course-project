@@ -745,7 +745,7 @@ tr:hover td {
   .calendar .bar > .row {
     flex: 1 0 auto;
   }
-  .calendar .bar > .row + button {
+  .calendar .bar > .row + .row button {
     flex: auto;
   }
   .week + .mobileWeek {

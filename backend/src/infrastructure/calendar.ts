@@ -33,7 +33,7 @@ async function groupScope(client: PoolClient, user: UserProfile, requested: stri
   return groups.rows.map(g => g.id);
 }
 
-type Position = {
+export type Position = {
   date: string; slotId: number; lessonNo: number; startTime: string; endTime: string;
   teacherId: string; teacher: string; disciplineId: string; discipline: string;
   roomId: string; room: string; buildingId: string; building: string; group: string;
@@ -113,7 +113,16 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
     const changes = rows.filter(r => r.changed).map(r => ({ ...detail(r),
       matchesOriginal: r.matchesOriginal, matchesCurrent: r.matchesCurrent && !r.cancelled }));
     const revision = (await client.query('SELECT revision::text FROM timetable.calendar_revision')).rows[0].revision;
-    return { revision, publicationState: !published.rowCount ? 'UNPUBLISHED' : missingGroupIds.length ? 'PARTIAL' : 'PUBLISHED',
+    const { rows: [labels] } = await client.query(`SELECT
+      (SELECT name FROM timetable.academic_group WHERE group_id=$1) AS grp,
+      (SELECT full_name FROM timetable.person WHERE person_id=$2) AS teacher,
+      (SELECT b.name || ' · ' || r.number FROM timetable.room r JOIN timetable.building b USING(building_id)
+        WHERE r.room_id=$3) AS room,
+      (SELECT name FROM timetable.building WHERE building_id=$4) AS building`,
+      [mine ? user.groupId : query.groupId, teacher, query.roomId, query.buildingId]);
+    const description = [mine && 'Мои занятия', labels.grp, labels.teacher, labels.room && 'Ауд. ' + labels.room,
+      labels.building, query.q?.trim() && 'Поиск «' + query.q.trim().replace(/\s+/g, ' ') + '»'].filter(Boolean).join(' · ');
+    return { revision, description, publicationState: !published.rowCount ? 'UNPUBLISHED' : missingGroupIds.length ? 'PARTIAL' : 'PUBLISHED',
       missingGroupIds, lessons, changes, activeCount: lessons.length };
   });
 }
