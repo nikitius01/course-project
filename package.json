@@ -1,0 +1,29 @@
+{
+  "name": "electronic-schedule",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12"
+  },
+  "scripts": {
+    "test": "node --test tests/calendar.test.ts",
+    "typecheck": "tsc --noEmit",
+    "dev:api": "node --watch backend/src/api/main.ts",
+    "start:api": "node backend/src/api/main.ts",
+    "check": "npm run typecheck && npm test && npm run test:api",
+    "test:api": "node --test tests/api.test.ts",
+    "db:up": "node database/up.ts",
+    "db:check": "node database/check.ts",
+    "db:files": "node database/check.ts --files-only",
+    "db:stop": "docker compose --env-file .env.database stop db"
+  },
+  "dependencies": {
+    "fastify": "^5.6.0",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/pg": "^8.15.0",
+    "typescript": "~6.0.3"
+  }
+}
