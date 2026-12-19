@@ -12,6 +12,17 @@ function integer(env: NodeJS.ProcessEnv, key: string, fallback: number, min: num
   if (!Number.isSafeInteger(value) || value < min || value > max) throw Error('Некорректная настройка ' + key);
   return value;
 }
+export function workerConfig(env: NodeJS.ProcessEnv = process.env): Config['database'] {
+  const file = new URL('../../../.env.database', import.meta.url);
+  const local = env.NODE_ENV !== 'production' && existsSync(file);
+  const password = env.WORKER_PASSWORD || (local
+    ? readFileSync(file, 'utf8').match(/^DB_WORKER_PASSWORD=([a-f0-9]{40})\r?$/m)?.[1] : undefined);
+  if (!password) throw Error('Задайте WORKER_PASSWORD или запустите npm run db:up.');
+  if (env.PGDATABASE && env.PGDATABASE !== 'schedule_app') throw Error('PGDATABASE должен быть schedule_app');
+  return { host: env.PGHOST ?? '127.0.0.1', port: integer(env,'PGPORT',55433,1,65535),
+    database: 'schedule_app', user: 'timetable_worker', password, max: 3 };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env,
   secretFile = new URL('../../../.env.database', import.meta.url)): Config {
   if (env.NODE_ENV && !['development', 'test', 'production'].includes(env.NODE_ENV))

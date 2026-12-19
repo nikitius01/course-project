@@ -6,9 +6,10 @@
     "node": ">=24.12"
   },
   "scripts": {
-    "test": "node --test tests/calendar.test.ts",
+    "test": "node --test tests/calendar.test.ts tests/generation.test.ts",
     "typecheck": "tsc --noEmit",
     "dev:api": "node --env-file-if-exists=.env --watch backend/src/api/main.ts",
+    "start:worker": "node --env-file-if-exists=.env backend/src/worker/main.ts",
     "start:api": "node --env-file-if-exists=.env backend/src/api/main.ts",
     "check": "npm run typecheck && npm test && npm run test:api && npm run test:integration",
     "test:api": "node --test tests/api.test.ts",

@@ -27,13 +27,15 @@ try {
   }
   docker(psql, 'CREATE DATABASE planning_b;');
   docker([...psql, '-d', 'planning_b'], plan('b', secrets));
+  docker(psql, 'CREATE DATABASE generation_b;');
+  docker([...psql, '-d', 'generation_b'], plan('b', secrets));
   const address = docker(['port', id, '5432/tcp']);
   const port = /^127\.0\.0\.1:(\d+)$/.exec(address)?.[1];
   if (!port) throw Error('Не удалось определить порт изолированной тестовой БД');
-  const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/auth.integration.test.ts', 'tests/calendar.integration.test.ts', 'tests/planning.integration.test.ts'], {
+  const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/auth.integration.test.ts', 'tests/calendar.integration.test.ts', 'tests/planning.integration.test.ts', 'tests/generation.integration.test.ts'], {
     stdio: 'inherit', timeout: 120_000,
     env: { ...process.env, TEST_DB_PORT: port, TEST_DB_OWNER_PASSWORD: secrets.DB_OWNER_PASSWORD!,
-      TEST_DB_API_PASSWORD: secrets.DB_API_PASSWORD!, TEST_ADMIN_PASSWORD: secrets.ADMIN_PASSWORD!,
+      TEST_DB_WORKER_PASSWORD: secrets.DB_WORKER_PASSWORD!, TEST_DB_API_PASSWORD: secrets.DB_API_PASSWORD!, TEST_ADMIN_PASSWORD: secrets.ADMIN_PASSWORD!,
       TEST_DISPATCHER_PASSWORD: secrets.DISPATCHER_PASSWORD!, TEST_TEACHER_PASSWORD: secrets.TEACHER_PASSWORD!,
       TEST_STUDENT_PASSWORD: secrets.STUDENT_PASSWORD! }
   });
