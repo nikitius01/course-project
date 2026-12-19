@@ -1,0 +1,126 @@
+import type { PoolClient } from 'pg';
+import type { UserProfile } from '../../../shared/auth.ts';
+import { AppError } from '../domain/errors.ts';
+import type { Database } from './database.ts';
+
+export type Period = { from: string; to: string };
+export type Filter = Period & {
+  scope: 'mine' | 'group' | 'teacher' | 'room';
+  groupId?: string; teacherId?: string; roomId?: string; buildingId?: string; q?: string;
+};
+export const absent = () => new AppError(404, 'NOT_FOUND', 'Объект не найден.');
+export async function semester(client: PoolClient, period: Period) {
+  const result = await client.query<{ id: string }>(`SELECT term_id::text id FROM timetable.academic_term
+    WHERE starts_on <= $1 AND $1::date <= $2::date AND ends_on >= $2`, [period.from, period.to]);
+  if (!result.rows[0]) throw new AppError(422, 'INVALID_PERIOD', 'Выберите период в пределах одного семестра.');
+  return result.rows[0].id;
+}
+
+// The student can select their own branch or an ancestor for the whole-group view.
+async function groupScope(client: PoolClient, user: UserProfile, requested: string | undefined, mine: boolean) {
+  if (mine && user.role === 'STUDENT') requested = user.groupId ?? undefined;
+  if (!requested) return null;
+  if (user.role === 'STUDENT') {
+    const allowed = await client.query('SELECT FROM timetable.group_tree WHERE root_id=$1 AND member_id=$2',
+      [requested, user.groupId]);
+    if (!allowed.rowCount) throw absent();
+  }
+  const groups = await client.query<{ id: string }>(`
+    SELECT root_id::text id FROM timetable.group_tree WHERE member_id=$1
+    UNION SELECT member_id::text FROM timetable.group_tree WHERE root_id=$1 AND NOT $2::boolean`,
+    [requested, mine && user.role === 'STUDENT']);
+  if (!groups.rowCount) throw absent();
+  return groups.rows.map(g => g.id);
+}
+
+type Position = {
+  date: string; slotId: number; lessonNo: number; startTime: string; endTime: string;
+  teacherId: string; teacher: string; disciplineId: string; discipline: string;
+  roomId: string; room: string; buildingId: string; building: string; group: string;
+};
+type Entry = {
+  id: string; groupId: string; lessonType: string; original: Position; current: Position;
+  cancelled: boolean; changed: boolean; matchesOriginal: boolean; matchesCurrent: boolean;
+};
+
+// Project both sides before filtering so a move across the period boundary or
+// a teacher replacement is visible on the old side without adding a lesson.
+const entries = `
+WITH positions AS (
+ SELECT o.occurrence_id::text id, s.group_id::text AS "groupId", o.lesson_type AS "lessonType",
+   o.is_cancelled AS cancelled, c.change_id IS NOT NULL AS changed, v.original,
+   v.labels || jsonb_build_object('date',v.day,'slotId',v.slot,'teacherId',v.teacher::text,
+     'disciplineId',v.discipline::text,'roomId',v.room::text,'buildingId',r.building_id::text,
+     'startTime',left(v.labels->>'startTime',5),'endTime',left(v.labels->>'endTime',5)) AS info,
+   (v.day BETWEEN $3::date AND $4::date
+     AND ($5::bigint IS NULL OR v.teacher=$5)
+     AND ($6::bigint IS NULL OR v.room=$6)
+     AND ($7::bigint IS NULL OR r.building_id=$7)
+     AND ($8::text='' OR strpos(lower(concat_ws(' ',v.labels->>'discipline',v.labels->>'teacher',
+       v.labels->>'group',v.labels->>'building',v.labels->>'room')),lower($8))>0)) AS matches
+ FROM timetable.lesson_occurrence o JOIN timetable.schedule s USING(schedule_id)
+ LEFT JOIN timetable.schedule_change c ON (c.schedule_id,c.entry_no,c.lesson_date)=
+   (o.schedule_id,o.entry_no,o.original_date)
+ CROSS JOIN LATERAL (VALUES
+   (true,o.original_date,(o.original_data->>'slotId')::smallint,(o.original_data->>'teacherId')::bigint,
+     (o.original_data->>'disciplineId')::bigint,(o.original_data->>'roomId')::bigint,o.original_data),
+   (false,o.lesson_date,o.slot_id,o.teacher_id,o.discipline_id,o.room_id,o.display_data)
+ ) v(original,day,slot,teacher,discipline,room,labels)
+ JOIN timetable.room r ON r.room_id=v.room
+ WHERE s.status='PUBLISHED' AND ($1::bigint IS NULL OR s.term_id=$1)
+   AND ($2::bigint[] IS NULL OR s.group_id=ANY($2))
+   AND ($9::bigint IS NULL OR o.occurrence_id=$9)
+   AND ($9 IS NOT NULL OR o.lesson_date BETWEEN $3 AND $4 OR o.original_date BETWEEN $3 AND $4)
+)
+SELECT a.id,a."groupId",a."lessonType",a.cancelled,a.changed,a.info AS original,b.info AS current,
+ a.matches AS "matchesOriginal", b.matches AS "matchesCurrent"
+FROM positions a JOIN positions b USING(id)
+WHERE a.original AND NOT b.original AND ($9 IS NOT NULL OR b.matches OR (a.changed AND a.matches))
+ORDER BY b.info->>'date', b.info->>'startTime', b.info->>'group', a.id::bigint`;
+
+function detail(row: Entry) {
+  const { id, groupId, lessonType, original, current, cancelled } = row;
+  return { id, groupId, lessonType, original, current: cancelled ? null : current, cancelled,
+    moved: !cancelled && (original.date !== current.date || original.slotId !== current.slotId),
+    replaced: !cancelled && (original.teacherId !== current.teacherId || original.roomId !== current.roomId
+      || original.disciplineId !== current.disciplineId) };
+}
+
+export async function calendar(db: Database, user: UserProfile, query: Filter) {
+  return db.transaction(async client => {
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    const term = await semester(client, query);
+    const mine = query.scope === 'mine';
+    if (mine && !['STUDENT','TEACHER'].includes(user.role))
+      throw new AppError(403, 'FORBIDDEN', 'Выберите группу, преподавателя или аудиторию.');
+    if ((query.scope === 'group' && !query.groupId) || (query.scope === 'teacher' && !query.teacherId)
+      || (query.scope === 'room' && !query.roomId) || (mine && (query.groupId || query.teacherId)))
+      throw new AppError(400, 'INVALID_SCOPE', 'Проверьте выбранный режим и идентификаторы.');
+    const groups = await groupScope(client, user, query.groupId, mine);
+    const teacher = mine && user.role === 'TEACHER' ? user.teacherId : query.teacherId;
+    for (const [table, column, value] of [['teacher','person_id',teacher], ['room','room_id',query.roomId],
+      ['building','building_id',query.buildingId]] as const) {
+      if (value && !(await client.query(`SELECT FROM timetable.${table} WHERE ${column}=$1`, [value])).rowCount)
+        throw absent();
+    }
+    const published = await client.query<{ id: string }>(`SELECT group_id::text id FROM timetable.schedule
+      WHERE term_id=$1 AND status='PUBLISHED' AND ($2::bigint[] IS NULL OR group_id=ANY($2))`, [term, groups]);
+    const missingGroupIds = groups?.filter(id => !published.rows.some(row => row.id === id)) ?? [];
+    const { rows } = await client.query<Entry>(entries, [term, groups, query.from, query.to, teacher,
+      query.roomId, query.buildingId, query.q?.trim() ?? '', null]);
+    const lessons = rows.filter(r => r.matchesCurrent && !r.cancelled).map(r =>
+      ({ id: r.id, groupId: r.groupId, lessonType: r.lessonType, ...r.current, changed: r.changed }));
+    const changes = rows.filter(r => r.changed).map(r => ({ ...detail(r),
+      matchesOriginal: r.matchesOriginal, matchesCurrent: r.matchesCurrent && !r.cancelled }));
+    const revision = (await client.query('SELECT revision::text FROM timetable.calendar_revision')).rows[0].revision;
+    return { revision, publicationState: !published.rowCount ? 'UNPUBLISHED' : missingGroupIds.length ? 'PARTIAL' : 'PUBLISHED',
+      missingGroupIds, lessons, changes, activeCount: lessons.length };
+  });
+}
+
+// All four roles can open published lessons via a teacher or room calendar.
+export async function lesson(db: Database, id: string) {
+  const row = (await db.query<Entry>(entries, [null,null,null,null,null,null,null,'',id])).rows[0];
+  if (!row) throw absent();
+  return detail(row);
+}

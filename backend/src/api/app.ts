@@ -1,3 +1,4 @@
+import { registerCalendar } from './calendar.ts';
 import { registerCatalog } from './catalog.ts';
 import Fastify, { LogController } from 'fastify';
 import type { FastifyLoggerOptions } from 'fastify';
@@ -103,6 +104,9 @@ export function createApi(options: { database?: Database; config?: HttpConfig; l
   api.post<{ Body: PreviewRequest }>('/api/v1/calendar/preview', {
     config: { permission: 'planning.manage' }, schema: { body }
   }, async request => preview(request.body));
-  if (db) registerCatalog(api, db);
+  if (db) {
+    registerCatalog(api, db);
+    registerCalendar(api, db);
+  }
   return api;
 }

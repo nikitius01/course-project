@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
-import { generate, plan } from '../database/migrate.ts';
+import { generate, plan, read } from '../database/migrate.ts';
 
 const secrets = generate();
 function docker(args: string[], input?: string) {
@@ -19,10 +19,16 @@ try {
   const psql = ['exec', '-i', id, 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres'];
   docker(psql, 'CREATE DATABASE schedule_app;');
   docker([...psql, '-d', 'schedule_app'], plan('b', secrets));
+  for (const dataset of ['a','b'] as const) {
+    const name = 'calendar_' + dataset;
+    docker(psql, 'CREATE DATABASE ' + name + ';');
+    docker([...psql, '-d', name], plan(dataset, secrets));
+    if (dataset === 'b') docker([...psql, '-d', name], read('tests/b.sql'));
+  }
   const address = docker(['port', id, '5432/tcp']);
   const port = /^127\.0\.0\.1:(\d+)$/.exec(address)?.[1];
   if (!port) throw Error('Не удалось определить порт изолированной тестовой БД');
-  const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/auth.integration.test.ts'], {
+  const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', 'tests/auth.integration.test.ts', 'tests/calendar.integration.test.ts'], {
     stdio: 'inherit', timeout: 120_000,
     env: { ...process.env, TEST_DB_PORT: port, TEST_DB_OWNER_PASSWORD: secrets.DB_OWNER_PASSWORD!,
       TEST_DB_API_PASSWORD: secrets.DB_API_PASSWORD!, TEST_ADMIN_PASSWORD: secrets.ADMIN_PASSWORD!,
