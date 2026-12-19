@@ -9,7 +9,7 @@ services:
       POSTGRES_INITDB_ARGS: --locale=C.UTF-8
       TZ: Europe/Minsk
     ports:
-      - "127.0.0.1:55433:5432"
+      - "127.0.0.1:${COURSE_DB_PORT:-55433}:5432"
     volumes:
       - schedule_data:/var/lib/postgresql/data
     healthcheck:

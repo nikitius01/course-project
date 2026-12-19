@@ -2,12 +2,12 @@
 
 [Экраны](../docs/screens.md) · [API](../docs/api.md)
 
-Стек интерфейса — React, TypeScript, Vite, React Router, TanStack Query и CSS Modules. На этапе 3 описана структура. Компоненты и зависимости клиента добавляются при разработке интерфейса.
+Стек интерфейса — React, TypeScript, Vite, React Router, TanStack Query и CSS Modules. Клиент собирается командой `npm run build` и обслуживается Fastify на одном адресе с API. [Запуск на macOS](../docs/macos.md). Экспорт PDF и XLSX запланирован на этап 12.
 
 | Путь | Роль | Основные данные |
 |---|---|---|
 | /login, /profile | Все пользователи | session, me/password |
-| /calendar, /calendar/lessons/:id | Все авторизованные | calendar, lookups, calendar/export |
+| /calendar, /calendar/lessons/:id | Все авторизованные | calendar, lookups |
 | /teacher/workload, /teacher/blocks | Преподаватель | me/workload, me/blocks |
 | /planning, /planning/loads | Диспетчер | schedules, loads, loads/summary |
 | /planning/drafts/:id | Диспетчер | entries, availability, calendar/preview |
@@ -16,7 +16,7 @@
 | /planning/changes | Диспетчер | audit, calendar/lessons |
 | /admin/catalog/:resource, /admin/accounts | Администратор | catalog, accounts |
 
-В src/app размещаются маршруты, оболочка, провайдер сеанса и обработка ошибок. В src/features — calendar, teacher, planning, admin, auth. Общие элементы интерфейса живут в src/ui. Клиент API использует типы из shared и отправляет запросы только на относительные адреса.
+В `src/main.tsx` находятся форма входа, профиль, маршруты и навигация. `Calendar.tsx` содержит расписание, карточку и кабинет преподавателя, `Admin.tsx` — справочники и аккаунты, `Planning.tsx` — рабочее пространство диспетчера. Общие элементы и клиент API расположены в `ui.tsx`. Типы профиля и сеанса импортируются из shared. Запросы отправляются на относительные адреса. Доступ проверяет backend. Быстрый вход работает только при явном запуске демо на локальном адресе.
 
 Период, вид и разрешённые фильтры хранятся в URL, локальный ввод редактора — в состоянии формы. Ключ запроса учитывает пользователя, область просмотра, даты и фильтры. После публикации или замены обновляются сетка, карточка, занятость, нагрузка и журнал. После выхода очищается клиентский кэш. Прогресс задания запрашивается раз в две секунды только во время поиска.
 
