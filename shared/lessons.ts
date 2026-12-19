@@ -6,4 +6,7 @@ export const lessons: Record<string, string> = {
   CONSULTATION: 'Консультация',
   EXAM: 'Экзамен',
   CREDIT: 'Зачёт',
+  DEFENSE: 'Защита',
+  INFO: 'Информационный час',
+  EXTRA: 'Дополнительное занятие',
 };

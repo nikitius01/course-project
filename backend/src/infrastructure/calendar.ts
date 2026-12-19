@@ -101,6 +101,8 @@ export type Position = {
   buildingId: string;
   building: string;
   group: string;
+  sourceTitle?: string;
+  eventKey?: string;
 };
 
 type Entry = {
@@ -152,6 +154,7 @@ const entries = `
           AND (
             $5::bigint IS NULL
             OR v.teacher = $5
+            OR coalesce((v.labels -> 'teacherIds') @> jsonb_build_array($5::bigint), false)
           )
           AND (
             $6::bigint IS NULL
@@ -168,6 +171,8 @@ const entries = `
                 concat_ws(
                   ' ',
                   v.labels ->> 'discipline',
+                  v.labels ->> 'sourceTitle',
+                  CASE WHEN v.labels->'sources' ? 'UMUSession' THEN 'Сессия' END,
                   v.labels ->> 'teacher',
                   v.labels ->> 'group',
                   v.labels ->> 'building',
@@ -338,7 +343,7 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
       query.q?.trim() ?? '',
       null,
     ]);
-    const lessons = rows
+    const active = rows
       .filter((r) => r.matchesCurrent && !r.cancelled)
       .map((r) => ({
         id: r.id,
@@ -347,6 +352,22 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
         ...r.current,
         changed: r.changed,
       }));
+    // В расписании преподавателя несколько групп общего потока образуют одну пару.
+    const lessons: typeof active = [];
+    const streams = new Map<string, (typeof active)[number]>();
+    for (const row of active) {
+      const key = teacher && row.eventKey;
+      const previous = key && streams.get(key);
+      if (previous) {
+        previous.group += ', ' + row.group;
+      } else {
+        if (key) {
+          streams.set(key, row);
+        }
+        lessons.push(row);
+      }
+    }
+
     const changes = rows
       .filter((r) => r.changed)
       .map((r) => ({

@@ -224,7 +224,7 @@ export async function context(
         lesson_date::text AS "date",
         slot_id "slotId"
       FROM
-        timetable.actual_lesson
+        timetable.lesson_teacher
       WHERE
         term_id = $1
         AND group_id NOT IN (

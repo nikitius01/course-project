@@ -32,11 +32,10 @@ import {
 function Dates({ r }: { r: Row }) {
   return (
     <div className="inset">
-      <b>
-        {r.discipline} · {lessons[r.lessonType]}
-      </b>
+      <b>{r.sourceTitle || r.discipline + ' · ' + lessons[r.lessonType]}</b>
       <p>
-        {fmt(r.date)} · {r.startTime}–{r.endTime} · {r.group}
+        {fmt(r.date)} · {r.startTime}
+        {r.endTime && '–' + r.endTime} · {r.group}
       </p>
       {r.teacher}
       <br />
@@ -352,7 +351,14 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
         <small>
           {r.note || lessons[r.lessonType]} · {r.group}
         </small>
-        <strong>{r.discipline}</strong>
+        <strong>{r.sourceTitle || r.discipline}</strong>
+        {r.sourceTitle && (
+          <small>
+            {r.startTime}
+            {r.endTime && '–' + r.endTime}
+            {r.sources?.includes('UMUSession') && ' · Сессия'}
+          </small>
+        )}
         <span>{r.teacher}</span>
         <span>
           <MapPin size={13} />
@@ -373,8 +379,8 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
         return list.length ? (
           <div key={t.id}>
             <b>
-              {t.startTime}
-              <small>{t.endTime}</small>
+              {list[0].startTime || t.startTime}
+              <small>{list[0].endTime ?? t.endTime}</small>
               <small>{t.label} пара</small>
             </b>
             <div>{list.map(card)}</div>

@@ -6,3 +6,6 @@ coverage/
 !.env.example
 *.tsbuildinfo
 .DS_Store
+
+.grsu/
+__pycache__/

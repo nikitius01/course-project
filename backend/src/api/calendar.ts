@@ -242,13 +242,12 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
                 a.discipline_id::text AS "disciplineId",
                 d.name discipline,
                 a.group_id::text AS "groupId",
-                g.name AS "group",
+                a.groups AS "group",
                 a.lesson_type AS "lessonType",
                 count(*)::int AS count
               FROM
-                timetable.actual_lesson a
+                timetable.teacher_lesson a
                 JOIN timetable.discipline d USING (discipline_id)
-                JOIN timetable.academic_group g USING (group_id)
               WHERE
                 teacher_id = $1
                 AND lesson_date BETWEEN $2 AND $3
@@ -256,11 +255,11 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
                 a.discipline_id,
                 d.name,
                 a.group_id,
-                g.name,
+                a.groups,
                 a.lesson_type
               ORDER BY
                 d.name,
-                g.name,
+                a.groups,
                 a.lesson_type
             `,
             [teacherId, req.query.from, req.query.to],
@@ -345,7 +344,7 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
               g.name
             FROM
               timetable.time_slot ts
-              LEFT JOIN timetable.actual_lesson a ON a.slot_id = ts.slot_id
+              LEFT JOIN timetable.lesson_teacher a ON a.slot_id = ts.slot_id
               AND a.teacher_id = $1
               AND a.lesson_date = $2
               LEFT JOIN timetable.academic_group g ON g.group_id = a.group_id

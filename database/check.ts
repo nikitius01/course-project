@@ -94,11 +94,12 @@ async function check() {
     for (const dataset of ['empty', 'a', 'b'] as const) {
       const db = 'test_' + dataset;
       query('postgres', 'CREATE DATABASE ' + db + ';');
-      // Проверяем обновление с миграций 001–006 и повторное применение всего набора.
-      const upgrade = '007_publication.sql';
+      // Проверяем обновление с миграций 001–007 и повторное применение всего набора.
+      const upgrade = '008_shared_lessons.sql';
       const source = read('migrations/' + upgrade);
       const legacy = plans[dataset]
         .replace(source, '')
+        .replace('actual_lesson, lesson_teacher, group_tree', 'actual_lesson, group_tree')
         .replace(
           `INSERT INTO public.schema_history(name,checksum) VALUES ('${upgrade}','${hash(source)}');`,
           '',
@@ -200,7 +201,7 @@ async function check() {
 
       console.log(
         dataset +
-          ': обновление 001–006 → 007, повторный запуск, защита набора/контрольных сумм и вход технических ролей OK',
+          ': обновление 001–007 → 008, повторный запуск, защита набора/контрольных сумм и вход технических ролей OK',
       );
     }
     // Оба изменения администраторов используют ту же блокировку, что и изменения профиля.

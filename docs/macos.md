@@ -2,6 +2,8 @@
 
 Открывайте сайт по адресу [http://127.0.0.1:5173](http://127.0.0.1:5173). Вводите именно `127.0.0.1`, поскольку сервер проверяет адрес источника при входе и записи. API и рабочий процесс генерации запускаются локально. PostgreSQL 16 работает в Docker.
 
+В обеих локальных базах учебные данные заменены [расписанием ФМиИ ГрГУ](grsu.md). Числа для исходных наборов А и Б относятся к чистой установке.
+
 ## Быстрый старт
 
 1. Откройте Docker Desktop в «Программах» и дождитесь запуска движка. На этом Mac установлены Node.js 26, npm, Docker, Google Chrome и pgAdmin 4. Для новой установки используйте [Node.js](https://nodejs.org/en/download), [Docker Desktop для Mac](https://docs.docker.com/desktop/setup/install/mac-install/) и [pgAdmin 4](https://www.pgadmin.org/download/pgadmin-4-macos/).

@@ -1,3 +1,4 @@
+import { lessons } from '../../../shared/lessons.ts';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PoolClient } from 'pg';
 import type { Database } from '../infrastructure/database.ts';
@@ -48,7 +49,7 @@ const planFields = {
   groupId: id,
   termId: id,
   disciplineId: id,
-  lessonType: { enum: ['LECTURE', 'PRACTICE', 'LAB', 'SEMINAR', 'CONSULTATION', 'EXAM', 'CREDIT'] },
+  lessonType: { enum: Object.keys(lessons) },
   pairCount: { type: 'integer', minimum: 1, maximum: 2147483647 },
   requiredRoomType: { enum: [...types, null] },
 };

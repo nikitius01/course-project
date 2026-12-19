@@ -13,7 +13,7 @@ GRANT INSERT(author_id, parameters, input_revision), UPDATE(cancel_requested) ON
 GRANT EXECUTE ON FUNCTION publish_batch(bigint, text, bigint[], bigint[]) TO timetable_api;
 GRANT SELECT ON academic_group, student, teacher, teacher_discipline, teacher_block, discipline,
     study_load, academic_term, time_slot, building, room, schedule, schedule_entry, expanded_entry,
-    lesson_occurrence, lesson_reservation, actual_lesson, group_tree, group_size, calendar_revision,
+    lesson_occurrence, lesson_reservation, actual_lesson, lesson_teacher, group_tree, group_size, calendar_revision,
     generation_job TO timetable_worker;
 
 REVOKE SELECT ON teacher_block FROM timetable_worker;

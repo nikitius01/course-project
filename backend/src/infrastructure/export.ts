@@ -20,7 +20,7 @@ function status(c: Change) {
 }
 
 const date = (value: string) => value.split('-').reverse().join('.');
-const time = (p: Position) => p.startTime + '–' + p.endTime;
+const time = (p: Position) => p.startTime + (p.endTime ? '–' + p.endTime : '');
 const room = (p: Position) => p.building + ' · ' + p.room;
 const resolve = createRequire(import.meta.url).resolve;
 
@@ -124,7 +124,8 @@ async function pdf(data: Schedule, title: string) {
       [
         [p.lessonNo + ' пара\n' + time(p), 83],
         [
-          p.discipline + '\n' + lessons[p.lessonType] + (p.changed ? ' · ' + marks.get(p.id) : ''),
+          (p.sourceTitle || p.discipline + '\n' + lessons[p.lessonType]) +
+            (p.changed ? ' · ' + marks.get(p.id) : ''),
           183,
         ],
         [p.group + '\n' + room(p), 122],
@@ -170,8 +171,8 @@ async function workbook(data: Schedule, title: string) {
     new Date(p.date + 'T00:00:00Z'),
     p.lessonNo,
     clock(p.startTime),
-    clock(p.endTime),
-    p.discipline,
+    p.endTime ? clock(p.endTime) : '',
+    p.sourceTitle || p.discipline,
     p.teacher,
     p.building,
     p.room,
