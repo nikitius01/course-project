@@ -265,3 +265,139 @@ test('матрица полномочий применяется HTTP-грани
     }
   }
 });
+
+type CatalogMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT';
+function catalogClient(session: Session) {
+  return async (method: CatalogMethod, path: string, status: number, payload?: object, tag?: string) => {
+    const url = '/api/v1/' + (path.startsWith('accounts') ? '' : 'catalog/') + path;
+    const r = await api.inject({ method, url, headers: { ...headers(session), ...(tag ? { 'if-match': tag } : {}) },
+      ...(payload ? { payload } : {}) });
+    assert.equal(r.statusCode, status, method + ' ' + path + ' ' + r.body);
+    return { data: r.body ? r.json() : null, tag: r.headers.etag as string };
+  };
+}
+
+test('Этап 6. Создание, чтение, изменение и удаление справочников и допусков', async () => {
+  await enableFullAccounts();
+  const call = catalogClient(await login('ADMIN'));
+  const cleanup: string[] = [];
+  async function create(path: string, data: object, update: object) {
+    const created = await call('POST', path, 201, data);
+    const url = path + '/' + created.data.id;
+    cleanup.unshift(url);
+    const row = await call('GET', url, 200);
+    assert.deepEqual(row.data, created.data);
+    assert(row.tag);
+    const saved = await call('PATCH', url, 200, update, row.tag);
+    for (const [k,v] of Object.entries(update)) assert.equal(saved.data[k], v);
+    assert.notEqual(saved.tag, row.tag);
+    return saved.data.id as string;
+  }
+  const group = await create('groups', { name: 'Факультет-6', course: 1, specialty: 'БД' }, { course: 2 });
+  const sub = await create('groups', { name: 'Факультет-6-А', course: 2, specialty: 'БД', parentGroupId: group }, { name: 'Факультет-6-Б' });
+  const personId = await create('people', { fullName: 'Иванов Иван', email: 'ivan@example.test' }, { phone: '+375 00' });
+  await create('students', { personId, groupId: group, studentNumber: 'К-600' }, { groupId: sub });
+  await create('administrators', { personId, adminLevel: 1 }, { adminLevel: 2 });
+  await create('teachers', { personId, department: 'ИТ', position: 'Ассистент' }, { position: 'Доцент' });
+  const discipline = await create('disciplines', { name: 'Практикум', shortName: 'П', hours: 10 }, { hours: 20 });
+  const teacher = 'teachers/' + personId;
+  const link = teacher + '/disciplines/' + discipline;
+  const before = await call('GET', teacher, 200);
+  const grant = await call('PUT', link, 200, undefined, before.tag);
+  assert.deepEqual(grant.data.disciplineIds, [discipline]);
+  await call('DELETE', link, 412, undefined, before.tag);
+  await call('DELETE', link, 204, undefined, grant.tag);
+  assert.deepEqual((await call('GET', teacher, 200)).data.disciplineIds, []);
+  const buildingId = await create('buildings', { name: 'Новый', address: 'Минск' }, { address: 'Минск, 1' });
+  await create('rooms', { buildingId, number: '101', capacity: 30, roomType: 'GENERAL' }, { capacity: 35 });
+  await create('time-slots', { slotId: 6, lessonNo: 6, startTime: '17:00', endTime: '18:30' }, { endTime: '18:35' });
+  await create('terms', { academicYear: '2026/2027', semester: 2, startsOn: '2027-02-01', endsOn: '2027-05-01' }, { endsOn: '2027-05-02' });
+  for (const name of ['people/' + personId, 'groups/' + group, 'buildings/' + buildingId])
+    await call('DELETE', name, 409, undefined, (await call('GET', name, 200)).tag);
+  for (const name of cleanup) {
+    await call('DELETE', name, 204, undefined, (await call('GET', name, 200)).tag);
+    await call('GET', name, 404);
+  }
+});
+
+test('Этап 6. Поиск, права, иерархия, пересечения и версии', async () => {
+  await enableFullAccounts();
+  const call = catalogClient(await login('ADMIN'));
+  const dispatcher = catalogClient(await login('DISPATCHER'));
+  const student = catalogClient(await login('STUDENT'));
+  await dispatcher('GET', 'teachers', 200);
+  for (const path of ['accounts', 'students', 'people/1', 'administrators']) await dispatcher('GET', path, 403);
+  await dispatcher('POST', 'groups', 403, {});
+  await student('GET', 'teachers/1', 403);
+  const page = (await call('GET', 'groups?q=Г&limit=1', 200)).data;
+  assert.equal(page.items.length, 1);
+  assert.equal(page.nextCursor, '1');
+  assert.equal((await call('GET', 'groups?q=Г&cursor=1', 200)).data.items.length, 2);
+  await call('GET', 'groups?limit=101', 400);
+  await call('GET', 'groups/9223372036854775808', 400);
+  await call('GET', 'groups/123456', 404);
+  const tag = (await call('GET', 'groups/1', 200)).tag;
+  await call('PATCH', 'groups/1', 428, { course: 3 });
+  await call('PATCH', 'groups/1', 409, { parentGroupId: '2' }, tag);
+  await call('PATCH', 'groups/1', 400, { course: 2.5 }, tag);
+  await call('PATCH', 'groups/1', 400, { name: ' ' }, tag);
+  await call('PATCH', 'groups/1', 400, { passwordHash: 'invalid' }, tag);
+  await call('PATCH', 'groups/1', 400, {}, tag);
+  await call('PATCH', 'groups/1', 412, { course: 3 }, '"old"');
+  await call('POST', 'rooms', 409, { buildingId: '1', number: '101', capacity: 40, roomType: 'GENERAL' });
+  await call('POST', 'rooms', 409, { buildingId: '9999', number: '101', capacity: 40, roomType: 'GENERAL' });
+  await call('POST', 'time-slots', 409, { slotId: 7, lessonNo: 7, startTime: '08:30', endTime: '10:00' });
+  await call('POST', 'terms', 422, { academicYear: '2027/2028', semester: 1, startsOn: '2027-02-30', endsOn: '2027-03-10' });
+  await call('POST', 'terms', 409, { academicYear: '2027/2028', semester: 1, startsOn: '2026-09-07', endsOn: '2026-10-10' });
+});
+
+test('Этап 6. Аккаунт, временный пароль, сброс, блокировка, защита последнего администратора', async () => {
+  await enableFullAccounts();
+  const admin = await login('ADMIN');
+  const call = catalogClient(admin);
+  const adminPath = 'accounts/' + admin.user.id;
+  const tag = (await call('GET', adminPath, 200)).tag;
+  await call('PATCH', adminPath, 409, { isActive: false }, tag);
+  await call('DELETE', adminPath, 409, undefined, tag);
+  const data = { personId: '5', role: 'STUDENT', login: 'stage6', temporaryPassword: 'Temporary-stage6' };
+  await call('POST', 'accounts', 422, { ...data, role: 'TEACHER' });
+  const created = await call('POST', 'accounts', 201, data);
+  const path = 'accounts/' + created.data.id;
+  assert.equal(created.data.mustChangePassword, true);
+  assert(!JSON.stringify(created.data).includes('asswordHash'));
+  await call('POST', 'accounts', 409, { ...data, login: 'stage6-copy' });
+  const enter = async (password: string, status: number) => {
+    const r = await api.inject({ method: 'POST', url: '/api/v1/session', headers: { origin }, payload: { login: data.login, password } });
+    assert.equal(r.statusCode, status);
+    return String(r.headers['set-cookie']).split(';')[0]!;
+  };
+  const cookie = await enter(data.temporaryPassword, 200);
+  const reset = await call('POST', path + '/reset-password', 200, { temporaryPassword: 'Another-stage6' }, created.tag);
+  assert.equal((await api.inject({ url: '/api/v1/session', headers: { cookie } })).statusCode, 401);
+  await enter(data.temporaryPassword, 401);
+  const active = await enter('Another-stage6', 200);
+  const blocked = await call('PATCH', path, 200, { isActive: false }, reset.tag);
+  assert.equal((await api.inject({ url: '/api/v1/session', headers: { cookie: active } })).statusCode, 401);
+  await enter('Another-stage6', 401);
+  const page = (await call('GET', 'accounts?q=stage6', 200)).data;
+  assert.equal(page.items.length, 1);
+  assert(!JSON.stringify(page).includes('argon2'));
+  await call('DELETE', path, 204, undefined, blocked.tag);
+  await call('GET', path, 404);
+});
+
+test('Этап 6. Две одновременные правки одной версии сохраняют только одну', async () => {
+  await enableFullAccounts();
+  const admin = await login('ADMIN');
+  const call = catalogClient(admin);
+  const created = await call('POST', 'buildings', 201, { name: 'Проверка конкуренции', address: 'Исходный адрес' });
+  const path = 'buildings/' + created.data.id;
+  const results = await Promise.all(['Адрес 1', 'Адрес 2'].map(address => api.inject({
+    method: 'PATCH', url: '/api/v1/catalog/' + path,
+    headers: { ...headers(admin), 'if-match': created.tag }, payload: { address }
+  })));
+  assert.deepEqual(results.map(r => r.statusCode).sort(), [200, 412]);
+  const saved = await call('GET', path, 200);
+  assert.equal(saved.data.address, results.find(r => r.statusCode === 200)!.json().address);
+  await call('DELETE', path, 204, undefined, saved.tag);
+});
