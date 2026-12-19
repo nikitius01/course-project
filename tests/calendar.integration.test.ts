@@ -6,36 +6,89 @@ import { createApi } from '../backend/src/api/app.ts';
 import { Database } from '../backend/src/infrastructure/database.ts';
 
 const port = Number(process.env.TEST_DB_PORT);
-if (!port || port === 55433) throw Error('Запускайте через npm run test:integration');
+
+if (!port || port === 55433) {
+  throw Error('Запускайте через npm run test:integration');
+}
+
 const origin = 'http://127.0.0.1:3000';
+
 async function fixture(database: string) {
   const options = { host: '127.0.0.1', port, database };
-  const owner = new pg.Pool({ ...options, user: 'postgres', password: process.env.TEST_DB_OWNER_PASSWORD });
+  const owner = new pg.Pool({
+    ...options,
+    user: 'postgres',
+    password: process.env.TEST_DB_OWNER_PASSWORD,
+  });
   if (database === 'calendar_b') {
-    await owner.query(`INSERT INTO timetable.academic_term(academic_year,semester,starts_on,ends_on)
-      VALUES ('2026/2027',2,'2027-02-01','2027-05-01')`);
+    await owner.query(`
+      INSERT INTO
+        timetable.academic_term (academic_year, semester, starts_on, ends_on)
+      VALUES
+        ('2026/2027', 2, '2027-02-01', '2027-05-01')
+    `);
   }
-  const api = createApi({ database: new Database({ ...options, user: 'timetable_api',
-    password: process.env.TEST_DB_API_PASSWORD!, max: 4 }) });
-  after(async () => { await api.close(); await owner.end(); });
-  await owner.query('UPDATE timetable.user_account SET must_change_password=false');
+
+  const api = createApi({
+    database: new Database({
+      ...options,
+      user: 'timetable_api',
+      password: process.env.TEST_DB_API_PASSWORD!,
+      max: 4,
+    }),
+  });
+  after(async () => {
+    await api.close();
+    await owner.end();
+  });
+  await owner.query('UPDATE timetable.user_account SET must_change_password = false');
+
   async function login(login: string, role: string) {
-    const r = await api.inject({ method: 'POST', url: '/api/v1/session', headers: { origin },
-      payload: { login, password: process.env['TEST_' + role + '_PASSWORD'] } });
+    const r = await api.inject({
+      method: 'POST',
+      url: '/api/v1/session',
+      headers: { origin },
+      payload: { login, password: process.env['TEST_' + role + '_PASSWORD'] },
+    });
     assert.equal(r.statusCode, 200);
     const cookie = String(r.headers['set-cookie']).split(';')[0]!;
-    return async (path: string, expected = 200, method: 'GET'|'POST'|'DELETE' = 'GET', payload?: object, tag?: string) => {
-      const result = await api.inject({ method, url: '/api/v1/' + path,
-        headers: { origin, cookie, 'x-csrf-token': r.json().csrfToken, ...(tag ? { 'if-match': tag } : {}) },
-        ...(payload ? { payload } : {}) });
-      assert.equal(result.statusCode, expected, path + ' ' + result.body.slice(0,200));
-      if (result.headers['content-disposition']) return result.rawPayload;
+
+    return async (
+      path: string,
+      expected = 200,
+      method: 'GET' | 'POST' | 'DELETE' = 'GET',
+      payload?: object,
+      tag?: string,
+    ) => {
+      const result = await api.inject({
+        method,
+        url: '/api/v1/' + path,
+        headers: {
+          origin,
+          cookie,
+          'x-csrf-token': r.json().csrfToken,
+          ...(tag ? { 'if-match': tag } : {}),
+        },
+        ...(payload ? { payload } : {}),
+      });
+      assert.equal(result.statusCode, expected, path + ' ' + result.body.slice(0, 200));
+      if (result.headers['content-disposition']) {
+        return result.rawPayload;
+      }
+
       return result.body ? result.json() : null;
     };
   }
-  return { owner, student: await login('student1','STUDENT'), teacher: await login('teacher1','TEACHER'),
-    dispatcher: await login('dispatcher','DISPATCHER'), admin: await login('admin','ADMIN') };
+
+  return {
+    owner,
+    student: await login('student1', 'STUDENT'),
+    teacher: await login('teacher1', 'TEACHER'),
+    dispatcher: await login('dispatcher', 'DISPATCHER'),
+    admin: await login('admin', 'ADMIN'),
+  };
 }
+
 const a = await fixture('calendar_a');
 const b = await fixture('calendar_b');
 const term = 'from=2026-08-31&to=2026-12-26';
@@ -50,6 +103,7 @@ test('T29. Экспорт учитывает ревизию, права, гра�
   const read = async (range: string) => {
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(await a.student(file(range) + '&format=xlsx'));
+
     return book;
   };
   const book = await read(week);
@@ -65,21 +119,28 @@ test('T29. Экспорт учитывает ревизию, права, гра�
   assert.equal(first.worksheets[1]!.rowCount, 6);
   assert.equal((await read('from=2026-09-01&to=2026-09-01')).worksheets[0]!.rowCount, 9);
   const cancel = await read('from=2026-09-07&to=2026-09-07');
-  assert.equal(cancel.worksheets[1]!.getCell('A5').value,'Отмена');
-  assert.equal(cancel.worksheets[1]!.getCell('L5').value,null);
-  assert.equal((await read(day+'&q=19')).worksheets[0]!.rowCount,5);
-  const pdf = await a.student(file(week)+'&format=pdf');
-  assert.equal(pdf.subarray(0,4).toString(),'%PDF');
-  await a.student(query+week+'&format=pdf&revision=999999',409);
-  await a.student(query+week+'&format=pdf',400);
-  await b.student('calendar/export?scope=group&groupId=4&'+week+'&format=xlsx&revision=1',404);
-  await b.student(query+'from=2027-02-01&to=2027-05-01&format=pdf&revision='+
-    (await b.student(mine+'from=2027-02-01&to=2027-05-01')).revision,409);
+  assert.equal(cancel.worksheets[1]!.getCell('A5').value, 'Отмена');
+  assert.equal(cancel.worksheets[1]!.getCell('L5').value, null);
+  assert.equal((await read(day + '&q=19')).worksheets[0]!.rowCount, 5);
+  const pdf = await a.student(file(week) + '&format=pdf');
+  assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+  await a.student(query + week + '&format=pdf&revision=999999', 409);
+  await a.student(query + week + '&format=pdf', 400);
+  await b.student('calendar/export?scope=group&groupId=4&' + week + '&format=xlsx&revision=1', 404);
+  await b.student(
+    query +
+      'from=2027-02-01&to=2027-05-01&format=pdf&revision=' +
+      (await b.student(mine + 'from=2027-02-01&to=2027-05-01')).revision,
+    409,
+  );
 });
 
 test('T05, T06, T13. А — день, неделя, семестр, карточка переноса и отмена', async () => {
   const first = await a.student(mine + day);
-  assert.deepEqual(first.lessons.map((l: { lessonNo: number }) => l.lessonNo), [1,3,4]);
+  assert.deepEqual(
+    first.lessons.map((l: { lessonNo: number }) => l.lessonNo),
+    [1, 3, 4],
+  );
   assert.equal(first.lessons[0].teacherId, '19');
   assert.equal(first.lessons[0].startTime, '08:00');
   const moved = first.changes.find((c: { moved: boolean }) => c.moved);
@@ -105,11 +166,18 @@ test('T05, T06, T13. А — день, неделя, семестр, карточ
 
 test('А — замена и фактическая нагрузка без раскрытия причин', async () => {
   const former = await a.teacher(mine + day);
-  assert(former.changes.some((c: { replaced: boolean; matchesCurrent: boolean }) => c.replaced && !c.matchesCurrent));
+  assert(
+    former.changes.some(
+      (c: { replaced: boolean; matchesCurrent: boolean }) => c.replaced && !c.matchesCurrent,
+    ),
+  );
   const replacement = await a.dispatcher('calendar?scope=teacher&teacherId=19&' + day);
   assert.equal(replacement.activeCount, 1);
   assert.equal((await a.dispatcher('teachers/19/workload?' + day)).total, 1);
-  assert.equal((await a.teacher('me/workload?' + week)).total, (await a.teacher(mine + week)).activeCount);
+  assert.equal(
+    (await a.teacher('me/workload?' + week)).total,
+    (await a.teacher(mine + week)).activeCount,
+  );
   assert(!JSON.stringify(replacement).includes('Разовая замена'));
   await a.student('me/workload?' + day, 403);
   await a.teacher('teachers/19/workload?' + day, 403);
@@ -117,7 +185,10 @@ test('А — замена и фактическая нагрузка без ра
 });
 
 test('T07, T08. Б — публикация, параллельные подгруппы и фильтры', async () => {
-  assert.equal((await b.student(mine + 'from=2027-02-01&to=2027-02-06')).publicationState, 'UNPUBLISHED');
+  assert.equal(
+    (await b.student(mine + 'from=2027-02-01&to=2027-02-06')).publicationState,
+    'UNPUBLISHED',
+  );
   const personal = await b.student(mine + term);
   assert.equal(personal.activeCount, 18);
   assert.equal(personal.publicationState, 'PUBLISHED');
@@ -125,9 +196,19 @@ test('T07, T08. Б — публикация, параллельные подгр
   const all = await b.student('calendar?scope=group&groupId=1&' + term);
   assert.equal(all.activeCount, 26);
   assert.equal((await b.admin('calendar?scope=group&groupId=2&' + term)).activeCount, 18);
-  assert.equal((await b.student('calendar?scope=group&groupId=1&teacherId=2&roomId=4&buildingId=1&q=Базы&' + term)).activeCount, 8);
+  assert.equal(
+    (
+      await b.student(
+        'calendar?scope=group&groupId=1&teacherId=2&roomId=4&buildingId=1&q=Базы&' + term,
+      )
+    ).activeCount,
+    8,
+  );
   assert.equal((await b.student(mine + term + '&buildingId=2')).activeCount, 0);
-  assert.equal((await b.student(mine + 'from=2026-09-06&to=2026-09-06')).publicationState, 'PUBLISHED');
+  assert.equal(
+    (await b.student(mine + 'from=2026-09-06&to=2026-09-06')).publicationState,
+    'PUBLISHED',
+  );
   await b.student('calendar?scope=group&groupId=4&' + term, 404);
   await b.student(mine + term + '&groupId=3', 400);
   await b.student(mine + 'from=2026-09-06&to=2026-09-01', 422);
@@ -138,12 +219,13 @@ test('T07, T08. Б — публикация, параллельные подгр
 
 test('Справочники фильтров скрывают контакты и чужие группы', async () => {
   assert.equal((await b.student('lookups/groups')).items.length, 2);
-  for (const resource of ['teachers','buildings','rooms','time-slots','terms','disciplines']) {
+  for (const resource of ['teachers', 'buildings', 'rooms', 'time-slots', 'terms', 'disciplines']) {
     const values = await b.student('lookups/' + resource + '?limit=1');
     assert.equal(values.items.length, 1);
     assert.equal(typeof values.items[0].id, 'string');
     assert(!JSON.stringify(values).includes('email'));
   }
+
   assert.equal((await b.student('lookups/rooms?q=201')).items.length, 2);
 });
 
@@ -156,15 +238,31 @@ test('T04, T10. Ограничения преподавателя, конфли�
   await b.student(url, 403, 'POST', data);
   const added = await b.teacher(url, 201, 'POST', data);
   await b.teacher(url, 409, 'POST', data);
-  const own = (await b.teacher(url + '?' + week)).items.find((x: { id: string }) => x.id === added.id);
+  const own = (await b.teacher(url + '?' + week)).items.find(
+    (x: { id: string }) => x.id === added.id,
+  );
   assert.equal(own.reason, data.reason);
   const view = await b.dispatcher('teachers/1/blocks?' + week);
   assert.equal(view.items.length, 2);
   assert(!JSON.stringify(view).includes('reason'));
-  const availability = await b.dispatcher('availability/teachers?date=2026-09-03&slotId=3&disciplineId=1');
-  assert.deepEqual(availability.items.map((r: { status: string }) => r.status).sort(), ['AVAILABLE','BLOCKED']);
+  const availability = await b.dispatcher(
+    'availability/teachers?date=2026-09-03&slotId=3&disciplineId=1',
+  );
+  assert.deepEqual(availability.items.map((r: { status: string }) => r.status).sort(), [
+    'AVAILABLE',
+    'BLOCKED',
+  ]);
   assert(!JSON.stringify(availability).includes(data.reason));
-  const other = await b.owner.query("INSERT INTO timetable.teacher_block(teacher_id,slot_id,block_date) VALUES(2,3,'2026-09-03') RETURNING block_id");
+  const other = await b.owner.query(
+    `
+      INSERT INTO
+        timetable.teacher_block (teacher_id, slot_id, block_date)
+      VALUES
+        (2, 3, '2026-09-03')
+      RETURNING
+        block_id
+    `,
+  );
   await b.teacher(url + '/' + other.rows[0].block_id, 404, 'DELETE', undefined, own.etag);
   await b.teacher(url + '/' + own.id, 428, 'DELETE');
   await b.teacher(url + '/' + own.id, 412, 'DELETE', undefined, '"old"');

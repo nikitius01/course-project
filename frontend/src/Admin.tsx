@@ -19,6 +19,7 @@ import {
   query,
   label,
 } from './ui';
+
 const catalog: Record<string, string[]> = {
   groups: ['Группы', 'name', 'course', 'specialty', 'parentGroupId'],
   people: ['Персоны', 'fullName', 'email', 'phone'],
@@ -32,6 +33,7 @@ const catalog: Record<string, string[]> = {
   'time-slots': ['Сетка пар', 'slotId', 'lessonNo', 'startTime', 'endTime'],
   accounts: ['Пользователи', 'personId', 'login', 'role', 'isActive'],
 };
+
 const titles: Row = {
   name: 'Название',
   course: 'Курс',
@@ -67,7 +69,9 @@ const titles: Row = {
   temporaryPassword: 'Временный пароль',
   students: 'Студентов',
 };
+
 const numeric = ['course', 'hours', 'adminLevel', 'capacity', 'semester', 'slotId', 'lessonNo'];
+
 export default function Admin() {
   const nav = useNavigate(),
     l = useLook(),
@@ -116,6 +120,7 @@ export default function Admin() {
       : k === 'accounts'
         ? [...keys, 'temporaryPassword']
         : keys;
+
   return (
     <>
       <div className="heading">
@@ -171,7 +176,9 @@ export default function Admin() {
         />
         <div className="row">
           {cursor && <button onClick={() => page('')}>В начало</button>}
-          {list.data?.nextCursor && <button onClick={() => page(list.data!.nextCursor)}>Далее</button>}
+          {list.data?.nextCursor && (
+            <button onClick={() => page(list.data!.nextCursor)}>Далее</button>
+          )}
         </div>
       </section>
       {edit && (
@@ -184,8 +191,10 @@ export default function Admin() {
               e.preventDefault();
               const f = fields(e.currentTarget),
                 body: Row = {};
-              for (const [x, v] of Object.entries(f))
+              for (const [x, v] of Object.entries(f)) {
                 body[x] = numeric.includes(x) ? +v : x === 'isActive' ? v === 'true' : v || null;
+              }
+
               a.run(async () => {
                 await api(
                   base + (edit.id ? '/' + edit.id : '') + (reset ? '/reset-password' : ''),
@@ -232,7 +241,11 @@ export default function Admin() {
                     minLength={x === 'temporaryPassword' ? 12 : undefined}
                     defaultValue={edit[x] ?? ''}
                     placeholder={
-                      x === 'academicYear' ? '2026/2027' : x === 'temporaryPassword' ? 'От 12 символов' : ''
+                      x === 'academicYear'
+                        ? '2026/2027'
+                        : x === 'temporaryPassword'
+                          ? 'От 12 символов'
+                          : ''
                     }
                   />
                 </label>
@@ -253,11 +266,12 @@ export default function Admin() {
                   className="danger"
                   type="button"
                   onClick={() => {
-                    if (confirm('Удалить запись № ' + edit.id + '?'))
+                    if (confirm('Удалить запись № ' + edit.id + '?')) {
                       a.run(async () => {
                         await api(base + '/' + edit.id, 'DELETE', undefined, edit.etag);
                         close();
                       });
+                    }
                   }}
                 >
                   Удалить

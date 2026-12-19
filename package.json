@@ -6,6 +6,8 @@
     "node": ">=24.12"
   },
   "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "node --test tests/calendar.test.ts tests/generation.test.ts",
     "typecheck": "tsc --noEmit && tsc -p frontend",
     "dev:api": "node --env-file-if-exists=.env --watch backend/src/api/main.ts",

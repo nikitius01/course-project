@@ -2,24 +2,31 @@ import { createContext, useContext, useState, useRef, useEffect, type ReactNode 
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import type { UserProfile } from '../../shared/auth';
 import { X } from 'lucide-react';
+
 export type Row = Record<string, any>;
+
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 15000, refetchOnWindowFocus: true } },
 });
+
 export const User = createContext<UserProfile>(null!);
 export const useUser = () => useContext(User);
 export const demo = document.documentElement.dataset.demo === 'true';
 export let csrf = '';
+
 export const token = (s: string) => {
   csrf = s;
 };
+
 export const roles: Row = {
   STUDENT: 'Студент',
   TEACHER: 'Преподаватель',
   DISPATCHER: 'Диспетчер',
   ADMIN: 'Администратор',
 };
+
 export { lessons } from '../../shared/lessons';
+
 export const rooms: Row = {
   GENERAL: 'Обычная',
   LECTURE: 'Лекционная',
@@ -27,6 +34,7 @@ export const rooms: Row = {
   SPORT: 'Спортзал',
   LAB: 'Лаборатория',
 };
+
 export const states: Row = {
   DRAFT: 'Черновик',
   ARCHIVED: 'Архив',
@@ -56,6 +64,7 @@ export const states: Row = {
   STALE_VALIDATION: 'Повторите проверку публикации',
   PUBLICATION_CONFLICT: 'Проверьте конфликты публикации',
 };
+
 export const explain = (e: Row) =>
   [
     states[e.code] || e.message || e.code,
@@ -66,6 +75,7 @@ export const explain = (e: Row) =>
   ]
     .filter(Boolean)
     .join(' · ');
+
 export async function api(
   path: string,
   method = 'GET',
@@ -90,8 +100,10 @@ export async function api(
       path !== 'session' &&
       data.code !== 'CURRENT_PASSWORD_INVALID' &&
       !path.startsWith('/demo/')
-    )
+    ) {
       window.dispatchEvent(new Event('expired'));
+    }
+
     throw Object.assign(
       Error(
         data.conflicts?.length
@@ -101,14 +113,17 @@ export async function api(
       { status: res.status, code: data.code },
     );
   }
+
   return { ...data, etag: res.headers.get('etag') };
 }
+
 export const query = (args: Row) =>
   new URLSearchParams(
     Object.entries(args)
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
       .map(([k, v]) => [k, String(v)]),
   ).toString();
+
 export async function all(path: string) {
   const rows: Row[] = [];
   let cursor;
@@ -117,8 +132,10 @@ export async function all(path: string) {
     rows.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);
+
   return rows;
 }
+
 export function useData(path: string, interval = false) {
   const u = useUser();
   return useQuery({
@@ -131,26 +148,43 @@ export function useData(path: string, interval = false) {
       : false,
   });
 }
+
 export const Look = createContext<Record<string, Row[]>>({});
 export const useLook = () => useContext(Look);
-export const label = (rows: Row[], id: unknown) => rows?.find((r) => r.id === String(id))?.label || id || '—';
+
+export const label = (rows: Row[], id: unknown) =>
+  rows?.find((r) => r.id === String(id))?.label || id || '—';
+
 export const opts = (dict: Row) => Object.entries(dict).map(([id, label]) => ({ id, label }));
 export const days = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Minsk' });
+
 export const add = (date: string, n: number) =>
   new Date(Date.parse(date) + 86400000 * n).toISOString().slice(0, 10);
+
 export const monday = (d: string) => add(d, -((new Date(d).getUTCDay() + 6) % 7));
-export const fmt = (d: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
-  d ? new Date(d).toLocaleDateString('ru-RU', { ...options, timeZone: 'Europe/Minsk' }) : '—';
+
+export const fmt = (
+  d: string,
+  options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' },
+) => (d ? new Date(d).toLocaleDateString('ru-RU', { ...options, timeZone: 'Europe/Minsk' }) : '—');
+
 export const stamp = (d: string) =>
   fmt(d, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-export const fields = (f: HTMLFormElement) => Object.fromEntries(new FormData(f)) as Record<string, string>;
+
+export const fields = (f: HTMLFormElement) =>
+  Object.fromEntries(new FormData(f)) as Record<string, string>;
+
 export function Select({
   title,
   items,
   blank,
   ...props
-}: { title: string; items: Row[]; blank?: string } & React.SelectHTMLAttributes<HTMLSelectElement>) {
+}: {
+  title: string;
+  items: Row[];
+  blank?: string;
+} & React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <label>
       {title}
@@ -165,13 +199,24 @@ export function Select({
     </label>
   );
 }
-export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+
+export function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
+
     return () => d.close();
   }, []);
+
   return (
     <dialog ref={ref} onCancel={close} aria-label={title}>
       <header>
@@ -184,6 +229,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     </dialog>
   );
 }
+
 export function Status({ q }: { q: any }) {
   return q.error ? (
     <div className="error">
@@ -193,12 +239,17 @@ export function Status({ q }: { q: any }) {
     <p role="status">Загрузка…</p>
   ) : null;
 }
+
 export function useAction() {
   const [error, set] = useState(''),
     [busy, wait] = useState(false),
     lock = useRef(false);
+
   async function run(task: () => Promise<unknown>) {
-    if (lock.current) return;
+    if (lock.current) {
+      return;
+    }
+
     lock.current = true;
     wait(true);
     set('');
@@ -212,6 +263,7 @@ export function useAction() {
       wait(false);
     }
   }
+
   return {
     run,
     busy,
@@ -223,6 +275,7 @@ export function useAction() {
     ) : null,
   };
 }
+
 export function Table({
   cols,
   rows,

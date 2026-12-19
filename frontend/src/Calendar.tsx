@@ -1,6 +1,13 @@
 import { useState, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { Download, ChevronLeft, ChevronRight, SlidersHorizontal, MapPin, CalendarDays } from 'lucide-react';
+import {
+  Download,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  MapPin,
+  CalendarDays,
+} from 'lucide-react';
 import {
   type Row,
   api,
@@ -37,14 +44,18 @@ function Dates({ r }: { r: Row }) {
     </div>
   );
 }
+
 function Detail({ id, close }: { id: string; close: () => void }) {
   const q = useData('calendar/lessons/' + id),
     l = useLook(),
     a = useAction(),
     u = useUser();
-  // The form must send the revision it opened with, even after a background refresh.
+  // Даже после фонового обновления отправляем версию, с которой открыли форму.
   const snapshot = useRef<Row | undefined>(undefined);
-  if (q.data && !q.isFetching && !snapshot.current) snapshot.current = q.data;
+  if (q.data && !q.isFetching && !snapshot.current) {
+    snapshot.current = q.data;
+  }
+
   const r = snapshot.current,
     p = r?.current || r?.original,
     path = 'calendar/lessons/' + id + '/change';
@@ -53,6 +64,7 @@ function Detail({ id, close }: { id: string; close: () => void }) {
       await api(path, body ? 'PUT' : 'DELETE', body, r!.etag);
       close();
     });
+
   return (
     <Modal title="Карточка занятия" close={close}>
       <Status q={q} />
@@ -85,7 +97,12 @@ function Detail({ id, close }: { id: string; close: () => void }) {
                   Дата
                   <input required type="date" name="date" defaultValue={p.date} />
                 </label>
-                <Select title="Пара" name="slotId" items={l['time-slots']} defaultValue={p.slotId} />
+                <Select
+                  title="Пара"
+                  name="slotId"
+                  items={l['time-slots']}
+                  defaultValue={p.slotId}
+                />
                 <Select
                   title="Преподаватель"
                   name="teacherId"
@@ -112,7 +129,9 @@ function Detail({ id, close }: { id: string; close: () => void }) {
                     className="danger"
                     onClick={() => {
                       const reason = prompt('Отменить занятие? Укажите причину при необходимости.');
-                      if (reason !== null) edit({ cancelled: true, reason });
+                      if (reason !== null) {
+                        edit({ cancelled: true, reason });
+                      }
                     }}
                   >
                     Отменить пару
@@ -122,7 +141,9 @@ function Detail({ id, close }: { id: string; close: () => void }) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (confirm('Вернуть исходное занятие?')) edit();
+                      if (confirm('Вернуть исходное занятие?')) {
+                        edit();
+                      }
                     }}
                   >
                     Восстановить
@@ -137,6 +158,7 @@ function Detail({ id, close }: { id: string; close: () => void }) {
     </Modal>
   );
 }
+
 export default function Calendar() {
   const u = useUser(),
     l = useLook(),
@@ -151,9 +173,13 @@ export default function Calendar() {
     l.terms.find((t) => t.id === f.term) ||
     l.terms.find((t) => t.startsOn <= now && t.endsOn >= now) ||
     l.terms[0];
-  if (!term) return <p>Семестр ещё не создан</p>;
+  if (!term) {
+    return <p>Семестр ещё не создан</p>;
+  }
+
   return <Grid {...{ u, l, params, set, nav, loc, filters, show, f, now, mine, term }} />;
 }
+
 function CalendarExport({ params, data, refresh, pending }: Row) {
   const [snapshot, setSnapshot] = useState<Row | null>(null);
   const [busy, setBusy] = useState(false);
@@ -162,18 +188,25 @@ function CalendarExport({ params, data, refresh, pending }: Row) {
   const period = new URLSearchParams(params);
   const from = period.get('from')!,
     to = period.get('to')!;
+
   async function download(format: 'pdf' | 'xlsx') {
     setBusy(true);
     setError('');
     try {
-      const url = '/api/v1/calendar/export?' + params + '&' + query({ revision: snapshot!.revision, format });
+      const url =
+        '/api/v1/calendar/export?' + params + '&' + query({ revision: snapshot!.revision, format });
       const response = await fetch(url);
-      if (response.status === 401) window.dispatchEvent(new Event('expired'));
+      if (response.status === 401) {
+        window.dispatchEvent(new Event('expired'));
+      }
       if (response.status === 409) {
         setStale(true);
         return;
       }
-      if (!response.ok) throw Error();
+      if (!response.ok) {
+        throw Error();
+      }
+
       const a = document.createElement('a');
       a.href = URL.createObjectURL(await response.blob());
       a.download = `schedule-${from}-${to}.${format}`;
@@ -185,6 +218,7 @@ function CalendarExport({ params, data, refresh, pending }: Row) {
       setBusy(false);
     }
   }
+
   return (
     <>
       <button
@@ -205,7 +239,9 @@ function CalendarExport({ params, data, refresh, pending }: Row) {
             </b>
             <p style={{ overflowWrap: 'anywhere' }}>{snapshot.description}</p>
             Действующих пар · {snapshot.activeCount} · Изменений · {snapshot.changes.length}
-            {snapshot.publicationState === 'PARTIAL' && <p>В файл войдут только опубликованные занятия.</p>}
+            {snapshot.publicationState === 'PARTIAL' && (
+              <p>В файл войдут только опубликованные занятия.</p>
+            )}
           </div>
           {stale ? (
             <div role="alert">
@@ -221,7 +257,10 @@ function CalendarExport({ params, data, refresh, pending }: Row) {
             </div>
           ) : (
             <>
-              <p>Для печати откройте скачанный PDF. В Excel занятия и изменения будут на отдельных листах.</p>
+              <p>
+                Для печати откройте скачанный PDF. В Excel занятия и изменения будут на отдельных
+                листах.
+              </p>
               <div className="row">
                 <button className="primary" disabled={busy} onClick={() => download('pdf')}>
                   Скачать PDF
@@ -257,7 +296,10 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
   const scope = f.scope || (mine ? 'mine' : 'group');
   const change = (x: Row) => {
     const copy = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(x)) v ? copy.set(k, v) : copy.delete(k);
+    for (const [k, v] of Object.entries(x)) {
+      v ? copy.set(k, v) : copy.delete(k);
+    }
+
     set(copy, { replace: true });
   };
   const groupId = f.groupId || (scope === 'group' ? l.groups[0]?.id : ''),
@@ -265,14 +307,24 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
     roomId = f.roomId || (scope === 'room' ? l.rooms[0]?.id : '');
   const from = view === 'term' ? start : view === 'week' ? week : date,
     to = view === 'term' ? end : view === 'week' ? clamp(add(week, 6)) : date;
-  const selection = query({ scope, from, to, groupId, teacherId, roomId, buildingId: f.buildingId, q: f.q });
+  const selection = query({
+    scope,
+    from,
+    to,
+    groupId,
+    teacherId,
+    roomId,
+    buildingId: f.buildingId,
+    q: f.q,
+  });
   const q = useData('calendar?' + selection),
     data = q.data;
   const dates = Array.from(
     { length: Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 },
     (_, i) => add(from, i),
   );
-  const open = (id: string) => nav('/calendar/lessons/' + id + loc.search, { state: { opened: true } });
+  const open = (id: string) =>
+    nav('/calendar/lessons/' + id + loc.search, { state: { opened: true } });
   const id = loc.pathname.split('/')[3];
   const close = () => (loc.state?.opened ? nav(-1) : nav('/calendar' + loc.search));
   const rows: Row[] = [
@@ -307,7 +359,9 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
           {r.room} · {r.building}
         </span>
         {!r.note && r.changed && (
-          <b>{old?.moved ? 'С ' + fmt(old.original.date) + ' ' + old.original.startTime : 'Замена'}</b>
+          <b>
+            {old?.moved ? 'С ' + fmt(old.original.date) + ' ' + old.original.startTime : 'Замена'}
+          </b>
         )}
       </button>
     );
@@ -336,7 +390,9 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
     ['term', 'Семестр'],
   ];
   const scopeOptions = [
-    ...(mine ? [{ id: 'mine', label: u.role === 'STUDENT' ? 'Моё расписание' : 'Мои занятия' }] : []),
+    ...(mine
+      ? [{ id: 'mine', label: u.role === 'STUDENT' ? 'Моё расписание' : 'Мои занятия' }]
+      : []),
     { id: 'group', label: 'Группа' },
     { id: 'teacher', label: 'Преподаватель' },
     { id: 'room', label: 'Аудитория' },
@@ -350,6 +406,7 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
       onChange={(e) => change({ [key]: e.target.value })}
     />
   );
+
   return (
     <>
       <div className="heading">
@@ -367,7 +424,11 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
         </div>
         <div className="segments">
           {modes.map(([k, v]) => (
-            <button key={k} className={view === k ? 'active' : ''} onClick={() => change({ view: k })}>
+            <button
+              key={k}
+              className={view === k ? 'active' : ''}
+              onClick={() => change({ view: k })}
+            >
               {v}
             </button>
           ))}
@@ -401,8 +462,11 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
                 <button
                   onClick={() => {
                     const t = l.terms.find((x: Row) => x.startsOn <= now && x.endsOn >= now);
-                    if (t) change({ date: now, term: t.id });
-                    else show(true);
+                    if (t) {
+                      change({ date: now, term: t.id });
+                    } else {
+                      show(true);
+                    }
                   }}
                 >
                   Сегодня
@@ -435,7 +499,13 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
             items={scopeOptions}
             value={scope}
             onChange={(e) =>
-              change({ scope: e.target.value, groupId: '', teacherId: '', roomId: '', buildingId: '' })
+              change({
+                scope: e.target.value,
+                groupId: '',
+                teacherId: '',
+                roomId: '',
+                buildingId: '',
+              })
             }
           />
           {scope !== 'mine' && filter('Группа', 'groupId', l.groups, groupId, scope === 'group')}
@@ -484,7 +554,9 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
         <Status q={q} />
         {data && (
           <>
-            {data.publicationState === 'PARTIAL' && <p>Для части групп расписание ещё не опубликовано</p>}
+            {data.publicationState === 'PARTIAL' && (
+              <p>Для части групп расписание ещё не опубликовано</p>
+            )}
             {data.publicationState === 'UNPUBLISHED' ? (
               <p className="empty">Расписание ещё не опубликовано</p>
             ) : (
@@ -515,7 +587,9 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
                           .slice(0, 6)
                           .map((_, i) => (
                             <div key={t.id + '-' + i}>
-                              {rows.filter((r) => r.date === dates[i] && r.slotId == t.id).map(card)}
+                              {rows
+                                .filter((r) => r.date === dates[i] && r.slotId == t.id)
+                                .map(card)}
                             </div>
                           )),
                       ])}
@@ -557,7 +631,9 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
                                 onClick={() => change({ date: d, view: 'day' })}
                               >
                                 {+d.slice(-2)}
-                                <small>{data.lessons.filter((r: Row) => r.date === d).length || '·'}</small>
+                                <small>
+                                  {data.lessons.filter((r: Row) => r.date === d).length || '·'}
+                                </small>
                               </button>
                             ))}
                         </div>
@@ -574,6 +650,7 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
     </>
   );
 }
+
 export function Teacher() {
   const blocks = useLocation().pathname.endsWith('blocks'),
     l = useLook(),
@@ -584,7 +661,10 @@ export function Teacher() {
   const t = l.terms.find((x) => x.id === term) || l.terms[0],
     path = blocks ? 'me/blocks' : 'me/workload';
   const q = useData(t ? path + '?' + query({ from: from || t.startsOn, to: to || t.endsOn }) : '');
-  if (!t) return <p>Нет семестра</p>;
+  if (!t) {
+    return <p>Нет семестра</p>;
+  }
+
   return (
     <>
       <h1>{blocks ? 'Недоступность' : 'Моя нагрузка'}</h1>
@@ -601,7 +681,8 @@ export function Teacher() {
             }}
           />
           <label>
-            С<input type="date" value={from || t.startsOn} onChange={(e) => start(e.target.value)} />
+            С
+            <input type="date" value={from || t.startsOn} onChange={(e) => start(e.target.value)} />
           </label>
           <label>
             По
@@ -645,7 +726,9 @@ export function Teacher() {
                 fmt(r.date),
                 l['time-slots'].find((t) => t.id === String(r.slotId))?.label,
                 r.reason,
-                <button onClick={() => a.run(() => api(path + '/' + r.id, 'DELETE', undefined, r.etag))}>
+                <button
+                  onClick={() => a.run(() => api(path + '/' + r.id, 'DELETE', undefined, r.etag))}
+                >
                   Снять
                 </button>,
               ])}
@@ -655,7 +738,12 @@ export function Teacher() {
               <h2>Всего пар · {q.data.total}</h2>
               <Table
                 cols={['Дисциплина', 'Вид', 'Группа', 'Пар']}
-                rows={q.data.items.map((r: Row) => [r.discipline, lessons[r.lessonType], r.group, r.count])}
+                rows={q.data.items.map((r: Row) => [
+                  r.discipline,
+                  lessons[r.lessonType],
+                  r.group,
+                  r.count,
+                ])}
               />
             </>
           ))}

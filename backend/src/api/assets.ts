@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { readFileSync, readdirSync } from 'node:fs';
+
 export function registerAssets(api: FastifyInstance, demo = false) {
   const publicRoute = { config: { public: true } };
   const html = readFileSync('frontend/dist/index.html', 'utf8').replace(
@@ -14,13 +15,17 @@ export function registerAssets(api: FastifyInstance, demo = false) {
   };
   for (const name of readdirSync('frontend/dist/assets')) {
     const content = readFileSync('frontend/dist/assets/' + name);
+
     api.get('/assets/' + name, publicRoute, (_, reply) =>
       reply.type(types[name.split('.').pop()!] ?? 'application/octet-stream').send(content),
     );
   }
+
   api.get('/*', publicRoute, (req, reply) => {
-    if (req.url.startsWith('/api/') || req.url.startsWith('/assets/'))
+    if (req.url.startsWith('/api/') || req.url.startsWith('/assets/')) {
       return reply.code(404).send({ code: 'NOT_FOUND' });
+    }
+
     return reply
       .header(
         'content-security-policy',

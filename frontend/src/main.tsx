@@ -36,7 +36,20 @@ import {
   School,
 } from 'lucide-react';
 import type { SessionResponse, UserProfile } from '../../shared/auth';
-import { client, api, Look, User, all, Status, demo, token, roles, useAction, fields, Row } from './ui';
+import {
+  client,
+  api,
+  Look,
+  User,
+  all,
+  Status,
+  demo,
+  token,
+  roles,
+  useAction,
+  fields,
+  Row,
+} from './ui';
 import Calendar, { Teacher } from './Calendar';
 import Admin from './Admin';
 import Planning from './Planning';
@@ -55,12 +68,14 @@ function Brand() {
     </div>
   );
 }
+
 const demos = [
   ['student1', 'Студент', GraduationCap],
   ['teacher1', 'Преподаватель', School],
   ['dispatcher', 'Диспетчер', Layers],
   ['admin', 'Администратор', Users],
 ] as const;
+
 function Auth({ user, update }: { user?: UserProfile; update: (s?: SessionResponse) => void }) {
   const nav = useNavigate(),
     a = useAction(),
@@ -80,9 +95,15 @@ function Auth({ user, update }: { user?: UserProfile; update: (s?: SessionRespon
       onSubmit={(e) => {
         e.preventDefault();
         const f = fields(e.currentTarget);
-        if (!user) return void login(f.login, f.password);
+        if (!user) {
+          return void login(f.login, f.password);
+        }
+
         void a.run(async () => {
-          if (f.next !== f.repeat) throw Error('Пароли не совпадают');
+          if (f.next !== f.repeat) {
+            throw Error('Пароли не совпадают');
+          }
+
           await api('me/password', 'PUT', { currentPassword: f.password, newPassword: f.next });
           setChanged(true);
           update();
@@ -142,7 +163,7 @@ function Auth({ user, update }: { user?: UserProfile; update: (s?: SessionRespon
       </button>
     </form>
   );
-  if (user && !user.mustChangePassword)
+  if (user && !user.mustChangePassword) {
     return (
       <>
         <h1>Профиль</h1>
@@ -156,6 +177,8 @@ function Auth({ user, update }: { user?: UserProfile; update: (s?: SessionRespon
         </section>
       </>
     );
+  }
+
   return (
     <div className={styles.login}>
       <aside>
@@ -216,6 +239,7 @@ function Auth({ user, update }: { user?: UserProfile; update: (s?: SessionRespon
     </div>
   );
 }
+
 function Shell({ user, update }: { user: UserProfile; update: (s?: SessionResponse) => void }) {
   const u = user.role,
     admin = u === 'ADMIN',
@@ -238,7 +262,9 @@ function Shell({ user, update }: { user: UserProfile; update: (s?: SessionRespon
   });
   useEffect(() => {
     setMenu(false);
-    if (!loc.pathname.startsWith('/calendar')) window.scrollTo(0, 0);
+    if (!loc.pathname.startsWith('/calendar')) {
+      window.scrollTo(0, 0);
+    }
   }, [loc.pathname]);
   const item = (url: string, name: string, I: typeof Users) => (
     <NavLink end={url === '/planning'} to={url}>
@@ -254,6 +280,7 @@ function Shell({ user, update }: { user: UserProfile; update: (s?: SessionRespon
       nav('/login');
     }
   };
+
   return (
     <User.Provider value={user}>
       <Look.Provider value={look.data || {}}>
@@ -312,8 +339,12 @@ function Shell({ user, update }: { user: UserProfile; update: (s?: SessionRespon
                 <Routes>
                   <Route path="/profile" element={<Auth user={user} update={update} />} />
                   <Route path="/calendar/*" element={<Calendar />} />
-                  {teacher && <Route path="/teacher/:mode" element={<Teacher key={loc.pathname} />} />}
-                  {planner && <Route path="/planning/*" element={<Planning key={loc.pathname} />} />}
+                  {teacher && (
+                    <Route path="/teacher/:mode" element={<Teacher key={loc.pathname} />} />
+                  )}
+                  {planner && (
+                    <Route path="/planning/*" element={<Planning key={loc.pathname} />} />
+                  )}
                   {admin && <Route path="/admin/*" element={<Admin key={loc.pathname} />} />}
                   <Route path="*" element={<Navigate to={home} replace />} />
                 </Routes>
@@ -325,36 +356,54 @@ function Shell({ user, update }: { user: UserProfile; update: (s?: SessionRespon
     </User.Provider>
   );
 }
+
 function App() {
   const route = useLocation();
   const [s, set] = useState<SessionResponse | null>(),
     [error, fail] = useState(false);
+
   function update(value?: SessionResponse) {
     token(value?.csrfToken || '');
     client.clear();
     set(value || null);
   }
+
   useEffect(() => {
     const expire = () => update();
     window.addEventListener('expired', expire);
     api('session')
       .then((v) => update(v as SessionResponse))
       .catch((e) => {
-        if (e.status === 401) expire();
-        else fail(true);
+        if (e.status === 401) {
+          expire();
+        } else {
+          fail(true);
+        }
       });
+
     return () => window.removeEventListener('expired', expire);
   }, []);
-  if (s === undefined)
+  if (s === undefined) {
     return (
       <div className="empty">
-        {error ? <button onClick={() => location.reload()}>Повторить подключение</button> : 'Загрузка…'}
+        {error ? (
+          <button onClick={() => location.reload()}>Повторить подключение</button>
+        ) : (
+          'Загрузка…'
+        )}
       </div>
     );
-  if (!s && route.pathname !== '/login') return <Navigate to="/login" replace />;
-  if (!s || s.user.mustChangePassword) return <Auth key={s?.user.id} user={s?.user} update={update} />;
+  }
+  if (!s && route.pathname !== '/login') {
+    return <Navigate to="/login" replace />;
+  }
+  if (!s || s.user.mustChangePassword) {
+    return <Auth key={s?.user.id} user={s?.user} update={update} />;
+  }
+
   return <Shell user={s.user} update={update} />;
 }
+
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={client}>
     <BrowserRouter>

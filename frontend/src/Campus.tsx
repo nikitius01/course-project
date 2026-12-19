@@ -1,4 +1,4 @@
-// Original campus illustration. Repeated bays, windows and foliage are drawn in SVG.
+// Окна, секции здания и деревья повторяются с помощью элементов SVG.
 export default function Campus() {
   return (
     <svg aria-hidden="true" viewBox="0 0 640 540" width="100%">
@@ -9,8 +9,16 @@ export default function Campus() {
           <path d="M4 41h29" stroke="#f6f0cb" strokeWidth="4" />
         </pattern>
         <g id="tree">
-          <path d="M0 0Q-48 5 -34 -63Q-37 -86 0 -151Q26 -116 32 -75Q54 -7 0 0" fill="currentColor" />
-          <path d="M0 25V-115M0 -42L-22 -70M0 -65L18 -90" fill="none" stroke="#153e40" strokeWidth="3" />
+          <path
+            d="M0 0Q-48 5 -34 -63Q-37 -86 0 -151Q26 -116 32 -75Q54 -7 0 0"
+            fill="currentColor"
+          />
+          <path
+            d="M0 25V-115M0 -42L-22 -70M0 -65L18 -90"
+            fill="none"
+            stroke="#153e40"
+            strokeWidth="3"
+          />
         </g>
       </defs>
       <circle cx="412" cy="214" r="165" fill="#ffca78" />
@@ -54,7 +62,11 @@ export default function Campus() {
           <rect x={x - 4} y="425" width="24" height="10" />
         </g>
       ))}
-      <path d="M182 269H458M179 441H461M168 455H472M155 469H485" stroke="#fff1d2" strokeWidth="12" />
+      <path
+        d="M182 269H458M179 441H461M168 455H472M155 469H485"
+        stroke="#fff1d2"
+        strokeWidth="12"
+      />
       <path d="M0 459H640V540H0" fill="#579e77" />
       <path d="M162 458H478L593 540H47Z" fill="#edd6a4" />
       <path d="M155 469H485M135 482H505M115 496H525" stroke="#c5a67a" strokeWidth="6" />

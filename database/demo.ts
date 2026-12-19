@@ -4,7 +4,8 @@ import { parseEnv } from 'node:util';
 import { generate, plan } from './migrate.ts';
 
 const file = '.env.demo';
-if (!existsSync(file))
+
+if (!existsSync(file)) {
   writeFileSync(
     file,
     Object.entries(generate())
@@ -12,20 +13,27 @@ if (!existsSync(file))
       .join('\n') + '\n',
     { mode: 0o600, flag: 'wx' },
   );
+}
+
 const secrets = parseEnv(readFileSync(file, 'utf8')) as Record<string, string>;
+
 const compose = (args: string[], input?: string) => {
   const r = spawnSync('docker', ['compose', '-p', 'timetable-demo', '--env-file', file, ...args], {
     env: { ...process.env, ...secrets, COURSE_DB_PORT: '55434' },
     input,
     stdio: ['pipe', 'inherit', 'inherit'],
   });
-  if (r.status !== 0) throw Error('Проверьте Docker Desktop и порт 55434');
+  if (r.status !== 0) {
+    throw Error('Проверьте Docker Desktop и порт 55434');
+  }
 };
+
 compose(['up', '-d', '--wait', 'db']);
+
 const sql = plan('a', secrets).replace(
   /COMMIT;\s*$/,
   () => `
--- Only the isolated demo cluster has this bootstrap marker.
+-- Эта метка создаётся только в отдельной демонстрационной базе.
 DO $$ BEGIN
  IF NOT EXISTS(SELECT FROM public.schema_history WHERE name='demo') THEN
    UPDATE timetable.user_account SET must_change_password=false
@@ -35,6 +43,7 @@ DO $$ BEGIN
 END $$;
 COMMIT;`,
 );
+
 compose(
   [
     'exec',

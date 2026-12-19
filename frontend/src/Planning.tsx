@@ -24,15 +24,19 @@ import {
   explain,
   today,
 } from './ui';
+
 const url = (id: string) => '/planning/drafts/' + id;
+
 const entryName = (p: Row) =>
   p.kind === 'once'
     ? fmt(p.date)
     : days[p.dayOfWeek - 1] +
       ' · ' +
       ({ ALL: 'каждую неделю', ODD: 'нечётные', EVEN: 'чётные' } as Row)[p.weekType];
+
 const versionOptions = (rows: Row[]) =>
   rows.map((r) => ({ id: r.id, label: '№ ' + r.id + ' · ' + states[r.status] }));
+
 export default function Planning() {
   const l = useLook(),
     nav = useNavigate(),
@@ -52,9 +56,16 @@ export default function Planning() {
       const r = await api('schedules', 'POST', { termId, groupId, sourceId });
       nav(url(r.id));
     });
-  if (mode === 'drafts') return <Editor id={id} />;
-  if (mode === 'changes') return <Audit />;
-  if (mode === 'generation' && id) return <Job id={id} />;
+  if (mode === 'drafts') {
+    return <Editor id={id} />;
+  }
+  if (mode === 'changes') {
+    return <Audit />;
+  }
+  if (mode === 'generation' && id) {
+    return <Job id={id} />;
+  }
+
   const archive = mode === 'archive',
     gen = mode === 'generation',
     pub = mode === 'publish',
@@ -68,7 +79,9 @@ export default function Planning() {
         : load
           ? 'Учебная нагрузка'
           : 'Планирование';
-  const shown = versions.filter((v) => (archive ? v.status === 'ARCHIVED' : v.status !== 'ARCHIVED'));
+  const shown = versions.filter((v) =>
+    archive ? v.status === 'ARCHIVED' : v.status !== 'ARCHIVED',
+  );
   const spot = (r: Row) =>
     fmt(r.date) +
     ' · ' +
@@ -79,6 +92,7 @@ export default function Planning() {
     label(l.teachers, r.teacherId) +
     ' · ' +
     label(l.rooms, r.roomId);
+
   return (
     <>
       <div className="heading">
@@ -89,7 +103,11 @@ export default function Planning() {
               <WandSparkles />
               Генерация
             </Link>
-            <button className="primary" disabled={!groupId || !termId || a.busy} onClick={() => create()}>
+            <button
+              className="primary"
+              disabled={!groupId || !termId || a.busy}
+              onClick={() => create()}
+            >
               <Plus />
               Новый черновик
             </button>
@@ -148,7 +166,7 @@ export default function Planning() {
                     <button
                       className="danger"
                       onClick={() => {
-                        if (confirm('Удалить черновик № ' + r.id + '?'))
+                        if (confirm('Удалить черновик № ' + r.id + '?')) {
                           a.run(() =>
                             api(
                               'schedules/' + r.id,
@@ -157,6 +175,7 @@ export default function Planning() {
                               '"' + r.id + '-' + r.revision + '"',
                             ),
                           );
+                        }
                       }}
                     >
                       Удалить
@@ -173,7 +192,10 @@ export default function Planning() {
                   e.preventDefault();
                   const f = fields(e.currentTarget);
                   a.run(async () => {
-                    if (f.before === f.after) throw Error('Выберите разные версии');
+                    if (f.before === f.after) {
+                      throw Error('Выберите разные версии');
+                    }
+
                     diff(await api('schedules/' + f.before + '/diff?otherId=' + f.after));
                   });
                 }}
@@ -197,7 +219,10 @@ export default function Planning() {
                   cols={['Действие', 'Занятие']}
                   empty="Назначения совпадают"
                   rows={[
-                    ...compare.changed.map((x: Row) => ['Изменено', spot(x.before) + ' → ' + spot(x.after)]),
+                    ...compare.changed.map((x: Row) => [
+                      'Изменено',
+                      spot(x.before) + ' → ' + spot(x.after),
+                    ]),
                     ...compare.added.map((x: Row) => ['Добавлено', spot(x)]),
                     ...compare.removed.map((x: Row) => ['Убрано', spot(x)]),
                   ]}
@@ -220,6 +245,7 @@ export default function Planning() {
     </>
   );
 }
+
 function Loads({
   plans,
   versions,
@@ -238,6 +264,7 @@ function Loads({
   const version = id || versions[0]?.id,
     q = useData(version ? 'loads/summary?scheduleId=' + version : '');
   const open = (id: string) => a.run(async () => set(await api('loads/' + id)));
+
   return (
     <>
       <div className="bar">
@@ -308,10 +335,21 @@ function Loads({
               defaultValue={edit.disciplineId}
               required
             />
-            <Select name="lessonType" title="Вид" items={opts(lessons)} defaultValue={edit.lessonType} />
+            <Select
+              name="lessonType"
+              title="Вид"
+              items={opts(lessons)}
+              defaultValue={edit.lessonType}
+            />
             <label>
               Число пар
-              <input name="pairCount" type="number" min="1" defaultValue={edit.pairCount} required />
+              <input
+                name="pairCount"
+                type="number"
+                min="1"
+                defaultValue={edit.pairCount}
+                required
+              />
             </label>
             <Select
               name="requiredRoomType"
@@ -329,11 +367,12 @@ function Loads({
                 className="danger"
                 type="button"
                 onClick={() => {
-                  if (confirm('Удалить нагрузку?'))
+                  if (confirm('Удалить нагрузку?')) {
                     a.run(async () => {
                       await api('loads/' + edit.id, 'DELETE', undefined, edit.etag);
                       set(null);
                     });
+                  }
                 }}
               >
                 Удалить
@@ -345,12 +384,16 @@ function Loads({
     </>
   );
 }
+
 function Editor({ id }: { id: string }) {
   const l = useLook(),
     q = useData('schedules/' + id),
     r = q.data,
     [edit, set] = useState<Row | null>(null);
-  if (!r) return <Status q={q} />;
+  if (!r) {
+    return <Status q={q} />;
+  }
+
   const t = l.terms.find((x) => x.id === r.termId)!,
     draft = r.status === 'DRAFT',
     items: Row[] = r.summary.items;
@@ -359,6 +402,7 @@ function Editor({ id }: { id: string }) {
       ? label(l.disciplines, x.disciplineId) + ' · ' + lessons[x.lessonType]
       : 'Строка не найдена';
   const totals = r.summary.totals;
+
   return (
     <>
       <Link to={'/planning?group=' + r.groupId + '&term=' + r.termId}>← К версиям</Link>
@@ -372,7 +416,10 @@ function Editor({ id }: { id: string }) {
               <Plus />
               Занятие
             </button>
-            <Link className="btn primary" to={'/planning/publish?term=' + r.termId + '&draft=' + id}>
+            <Link
+              className="btn primary"
+              to={'/planning/publish?term=' + r.termId + '&draft=' + id}
+            >
               <Send />К публикации
             </Link>
           </div>
@@ -381,8 +428,8 @@ function Editor({ id }: { id: string }) {
       <section className="panel stack">
         <details>
           <summary>
-            План {totals.planned} · Назначено {totals.assigned} · Осталось {totals.missing} · Избыток{' '}
-            {totals.excess}
+            План {totals.planned} · Назначено {totals.assigned} · Осталось {totals.missing} ·
+            Избыток {totals.excess}
           </summary>
           <Table
             cols={['Нагрузка', 'План', 'Назначено', 'Осталось', 'Избыток']}
@@ -413,6 +460,7 @@ function Editor({ id }: { id: string }) {
     </>
   );
 }
+
 function Entry({ r, t, items, edit, name, close }: Row) {
   const l = useLook(),
     a = useAction(),
@@ -420,6 +468,7 @@ function Entry({ r, t, items, edit, name, close }: Row) {
     [free, show] = useState<Row[]>([]),
     form = useRef<HTMLFormElement>(null);
   const path = 'schedules/' + r.id + '/entries' + (edit.entryNo ? '/' + edit.entryNo : '');
+
   function values() {
     const f = fields(form.current!);
     return {
@@ -433,11 +482,15 @@ function Entry({ r, t, items, edit, name, close }: Row) {
         : { kind: 'once', date: f.date },
     };
   }
+
   function search() {
     a.run(async () => {
       const { loadId, teacherId, slotId, pattern } = values(),
         { startsOn, endsOn } = t;
-      const { dates } = await api('calendar/preview', 'POST', { term: { startsOn, endsOn }, pattern });
+      const { dates } = await api('calendar/preview', 'POST', {
+        term: { startsOn, endsOn },
+        pattern,
+      });
       const { buildingId, roomType } = fields(form.current!);
       const found = await api(
         'availability/rooms?' +
@@ -454,13 +507,18 @@ function Entry({ r, t, items, edit, name, close }: Row) {
           }),
       );
       show(found.items);
-      if (!found.items.length) throw Error('Нет подходящих помещений');
+      if (!found.items.length) {
+        throw Error('Нет подходящих помещений');
+      }
     });
   }
+
   return (
     <Modal title={edit.entryNo ? 'Изменить занятие' : 'Новое занятие'} close={close}>
       {!items.length ? (
-        <Link to={'/planning/loads?group=' + r.groupId + '&term=' + r.termId}>Сначала добавьте нагрузку</Link>
+        <Link to={'/planning/loads?group=' + r.groupId + '&term=' + r.termId}>
+          Сначала добавьте нагрузку
+        </Link>
       ) : (
         <form
           className="stack"
@@ -477,7 +535,10 @@ function Entry({ r, t, items, edit, name, close }: Row) {
           <Select
             title="Строка нагрузки"
             name="loadId"
-            items={items.map((x: Row) => ({ id: x.loadId, label: name(x) + ' · осталось ' + x.missing }))}
+            items={items.map((x: Row) => ({
+              id: x.loadId,
+              label: name(x) + ' · осталось ' + x.missing,
+            }))}
             defaultValue={edit.loadId}
           />
           <label className="check">
@@ -524,7 +585,13 @@ function Entry({ r, t, items, edit, name, close }: Row) {
               defaultValue={edit.teacherId}
               required
             />
-            <Select title="Аудитория" name="roomId" items={l.rooms} defaultValue={edit.roomId} required />
+            <Select
+              title="Аудитория"
+              name="roomId"
+              items={l.rooms}
+              defaultValue={edit.roomId}
+              required
+            />
           </div>
           <details>
             <summary>Свободные аудитории</summary>
@@ -564,11 +631,12 @@ function Entry({ r, t, items, edit, name, close }: Row) {
               className="danger"
               type="button"
               onClick={() => {
-                if (confirm('Удалить занятие?'))
+                if (confirm('Удалить занятие?')) {
                   a.run(async () => {
                     await api(path, 'DELETE', undefined, edit.etag);
                     close();
                   });
+                }
               }}
             >
               Удалить
@@ -579,6 +647,7 @@ function Entry({ r, t, items, edit, name, close }: Row) {
     </Modal>
   );
 }
+
 function Batch({
   termId,
   rows,
@@ -601,40 +670,62 @@ function Batch({
     [pending, ask] = useState<Row[]>([]);
   const [choices, decide] = useState<Row>({}),
     [seconds, limit] = useState(30);
-  const current = Object.keys(groups).length ? groups : selected ? { [selected.groupId]: selected.id } : {};
+  const current = Object.keys(groups).length
+    ? groups
+    : selected
+      ? { [selected.groupId]: selected.id }
+      : {};
   const ids = Object.keys(current).filter((k) => current[k] !== false);
+
   function clear() {
     set(null);
     ask([]);
     decide({});
     a.reset();
   }
+
   function check() {
     a.run(async () => {
-      if (!ids.length) throw Error('Выберите хотя бы одну группу');
+      if (!ids.length) {
+        throw Error('Выберите хотя бы одну группу');
+      }
+
       const sources = ids.map((k) => current[k]).filter(Boolean);
-      if (sources.some((id) => !drafts.some((d) => d.id === id)))
+      if (sources.some((id) => !drafts.some((d) => d.id === id))) {
         throw Error('Список версий изменился. Выберите черновики заново.');
+      }
       if (publish) {
-        if (sources.length !== ids.length) throw Error('Выберите черновик для каждой группы');
+        if (sources.length !== ids.length) {
+          throw Error('Выберите черновик для каждой группы');
+        }
+
         const body = {
-          drafts: sources.map((id) => ({ id, revision: drafts.find((d) => d.id === id)!.revision })),
+          drafts: sources.map((id) => ({
+            id,
+            revision: drafts.find((d) => d.id === id)!.revision,
+          })),
           changeDecisions: Object.values(choices),
         };
         const result = await api('publications/validate', 'POST', body);
-        if (result.unresolved.length)
+        if (result.unresolved.length) {
           ask((old) => [
             ...old.filter((x) => !result.unresolved.some((y: Row) => y.changeId === x.changeId)),
             ...result.unresolved,
           ]);
+        }
+
         set({ ...result, body, key: crypto.randomUUID() });
       } else {
         const missing = ids.filter((k) => !plans.some((p) => p.groupId === k));
-        if (missing.length)
+        if (missing.length) {
           throw Error('Нет нагрузки для ' + missing.map((k) => label(l.groups, k)).join(', '));
+        }
+
         const previews = await Promise.all(sources.map((id) => api('schedules/' + id)));
         const pins = previews.flatMap((x) => x.entries.filter((e: Row) => e.pinned));
-        const total = plans.filter((x) => ids.includes(x.groupId)).reduce((n, x) => n + x.pairCount, 0);
+        const total = plans
+          .filter((x) => ids.includes(x.groupId))
+          .reduce((n, x) => n + x.pairCount, 0);
         set({
           total,
           pins,
@@ -645,11 +736,17 @@ function Batch({
       }
     });
   }
+
   function send() {
     a.run(async () => {
-      if (!report?.valid) return;
+      if (!report?.valid) {
+        return;
+      }
       if (publish) {
-        if (!confirm('Опубликовать выбранные версии и архивировать предыдущие?')) return;
+        if (!confirm('Опубликовать выбранные версии и архивировать предыдущие?')) {
+          return;
+        }
+
         const result = await api(
           'publications',
           'POST',
@@ -667,6 +764,7 @@ function Batch({
       }
     });
   }
+
   return (
     <>
       <p>
@@ -686,7 +784,10 @@ function Batch({
                   disabled={publish && !list.length}
                   onChange={(e) => {
                     clear();
-                    choose({ ...current, [g.id]: e.target.checked ? (publish ? list[0]?.id : '') : false });
+                    choose({
+                      ...current,
+                      [g.id]: e.target.checked ? (publish ? list[0]?.id : '') : false,
+                    });
                   }}
                 />
                 {g.label}
@@ -756,7 +857,8 @@ function Batch({
       </div>
       {report?.published && (
         <p role="status">
-          Опубликованы версии № {report.published.join(', ')}. <Link to="/calendar">Открыть расписание</Link>
+          Опубликованы версии № {report.published.join(', ')}.{' '}
+          <Link to="/calendar">Открыть расписание</Link>
         </p>
       )}
       {report?.total && (
@@ -784,7 +886,12 @@ function Batch({
           {!!report.deviations.length && (
             <Table
               cols={['Версия', 'Нагрузка', 'Не хватает', 'Избыток']}
-              rows={report.deviations.map((x: Row) => [x.scheduleId, x.loadId, x.missing, x.excess])}
+              rows={report.deviations.map((x: Row) => [
+                x.scheduleId,
+                x.loadId,
+                x.missing,
+                x.excess,
+              ])}
             />
           )}
         </>
@@ -792,11 +899,13 @@ function Batch({
     </>
   );
 }
+
 function Decision({ x, update }: { x: Row; update: (v: Row) => void }) {
   const [keep, toggle] = useState(true),
     l = useLook(),
     q = useData('schedules/' + x.draftId);
   const [v, set] = useState<Row>({});
+
   function apply(next: Row, k: boolean) {
     set(next);
     toggle(k);
@@ -812,6 +921,7 @@ function Decision({ x, update }: { x: Row; update: (v: Row) => void }) {
         : { changeId: x.changeId, action: 'discard', reason: next.reason || '' },
     );
   }
+
   return (
     <div className="inset stack">
       <strong>
@@ -848,13 +958,17 @@ function Decision({ x, update }: { x: Row; update: (v: Row) => void }) {
         ) : (
           <label>
             Причина
-            <input value={v.reason || ''} onChange={(e) => apply({ ...v, reason: e.target.value }, false)} />
+            <input
+              value={v.reason || ''}
+              onChange={(e) => apply({ ...v, reason: e.target.value }, false)}
+            />
           </label>
         )}
       </div>
     </div>
   );
 }
+
 function Job({ id }: { id: string }) {
   const path = 'generations/' + id,
     q = useData(path, true),
@@ -862,7 +976,10 @@ function Job({ id }: { id: string }) {
     a = useAction(),
     j = q.data,
     r = j?.result;
-  if (!j) return <Status q={q} />;
+  if (!j) {
+    return <Status q={q} />;
+  }
+
   return (
     <>
       <Link to="/planning/generation">← Новая генерация</Link>
@@ -873,7 +990,9 @@ function Job({ id }: { id: string }) {
         </h2>
         <progress max={100} value={j.progress} />
         {j.stale && (
-          <p className="error">Данные изменились во время расчёта. Проверьте версии перед публикацией.</p>
+          <p className="error">
+            Данные изменились во время расчёта. Проверьте версии перед публикацией.
+          </p>
         )}
         {r && (
           <p>
@@ -894,7 +1013,10 @@ function Job({ id }: { id: string }) {
         {j.decisionRequired && (
           <div className="row">
             {['save', 'discard'].map((action) => (
-              <button key={action} onClick={() => a.run(() => api(path + '/resolve', 'POST', { action }))}>
+              <button
+                key={action}
+                onClick={() => a.run(() => api(path + '/resolve', 'POST', { action }))}
+              >
                 {action === 'save' ? 'Сохранить часть' : 'Отказаться'}
               </button>
             ))}
@@ -925,6 +1047,7 @@ function Job({ id }: { id: string }) {
     </>
   );
 }
+
 const events: Row = {
   PUBLISH: 'Публикация',
   ARCHIVE: 'Архивация',
@@ -934,6 +1057,7 @@ const events: Row = {
   DECISION_KEEP: 'Сохранено',
   DECISION_DISCARD: 'Исключено',
 };
+
 function Audit() {
   const l = useLook(),
     [params, set] = useSearchParams(),
@@ -956,6 +1080,7 @@ function Audit() {
           (r.revision && 'Редакция ' + r.revision) ||
           r.action ||
           '—';
+
   return (
     <>
       <h1>Журнал изменений</h1>
@@ -974,8 +1099,20 @@ function Audit() {
             По
             <input name="to" type="date" defaultValue={f.to} />
           </label>
-          <Select title="Группа" name="groupId" items={l.groups} blank="Все" defaultValue={f.groupId} />
-          <Select title="Событие" name="action" items={opts(events)} blank="Все" defaultValue={f.action} />
+          <Select
+            title="Группа"
+            name="groupId"
+            items={l.groups}
+            blank="Все"
+            defaultValue={f.groupId}
+          />
+          <Select
+            title="Событие"
+            name="action"
+            items={opts(events)}
+            blank="Все"
+            defaultValue={f.action}
+          />
           <label>
             № автора
             <input type="number" min="1" name="actorId" defaultValue={f.actorId} />
