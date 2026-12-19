@@ -8,17 +8,18 @@
   "scripts": {
     "test": "node --test tests/calendar.test.ts",
     "typecheck": "tsc --noEmit",
-    "dev:api": "node --watch backend/src/api/main.ts",
-    "start:api": "node backend/src/api/main.ts",
-    "check": "npm run typecheck && npm test && npm run test:api",
+    "dev:api": "node --env-file-if-exists=.env --watch backend/src/api/main.ts",
+    "start:api": "node --env-file-if-exists=.env backend/src/api/main.ts",
+    "check": "npm run typecheck && npm test && npm run test:api && npm run test:integration",
     "test:api": "node --test tests/api.test.ts",
     "db:up": "node database/up.ts",
     "db:check": "node database/check.ts",
     "db:files": "node database/check.ts --files-only",
-    "db:stop": "docker compose --env-file .env.database stop db"
+    "db:stop": "docker compose --env-file .env.database stop db",
+    "test:integration": "node tests/run-integration.ts"
   },
   "dependencies": {
-    "fastify": "^5.6.0",
+    "fastify": "^5.12.10",
     "pg": "^8.16.0"
   },
   "devDependencies": {
