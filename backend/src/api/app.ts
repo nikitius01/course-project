@@ -1,3 +1,4 @@
+import { registerPlanning } from './planning.ts';
 import { registerCalendar } from './calendar.ts';
 import { registerCatalog } from './catalog.ts';
 import Fastify, { LogController } from 'fastify';
@@ -107,6 +108,7 @@ export function createApi(options: { database?: Database; config?: HttpConfig; l
   if (db) {
     registerCatalog(api, db);
     registerCalendar(api, db);
+    registerPlanning(api, db);
   }
   return api;
 }
