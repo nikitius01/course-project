@@ -27,7 +27,11 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
     return calendar(db, req.auth!.user, req.query);
   });
   api.get<{ Params: Params }>(prefix + '/calendar/lessons/:id', { config: read },
-    async req => lesson(db, checkId(req.params.id)));
+    async (req,reply) => {
+      const row=await lesson(db,checkId(req.params.id));
+      reply.header('etag','"'+row.data.id+'-'+row.revision+'"');
+      return row.data;
+    });
 
   // Only public identifiers and labels are available to calendar filters.
   const lookups = {

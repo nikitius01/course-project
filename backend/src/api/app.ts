@@ -1,3 +1,4 @@
+import { registerPublication } from './publication.ts';
 import { registerGeneration } from './generation.ts';
 import { registerPlanning } from './planning.ts';
 import { registerCalendar } from './calendar.ts';
@@ -111,6 +112,7 @@ export function createApi(options: { database?: Database; config?: HttpConfig; l
     registerCalendar(api, db);
     registerPlanning(api, db);
     registerGeneration(api, db);
+    registerPublication(api, db);
   }
   return api;
 }

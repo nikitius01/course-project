@@ -10,7 +10,7 @@ export const loadFields = `load_id::text id, group_id::text "groupId", term_id::
   discipline_id::text "disciplineId", lesson_type "lessonType", pair_count "pairCount",
   required_room_type "requiredRoomType", xmin::text version`;
 export const scheduleFields = `schedule_id::text id, term_id::text "termId",group_id::text "groupId",
-  status,revision::text,source_id::text "sourceId",author_id::text "authorId",published_at "publishedAt"`;
+  status,revision::text,source_id::text "sourceId",author_id::text "authorId",published_by::text "publishedBy",published_at "publishedAt"`;
 export const tag = (id: string, version: string) => '"' + id + '-' + version + '"';
 export function match(expected: string | undefined, actual: string) {
   if (!expected) throw new AppError(428,'VERSION_REQUIRED','Укажите If-Match из карточки.');

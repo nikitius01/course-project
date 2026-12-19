@@ -37,8 +37,8 @@ async function check(){
     for(const dataset of ['empty','a','b'] as const){
       const db='test_'+dataset;
       query('postgres','CREATE DATABASE '+db+';');
-      // Exercise an upgrade from 001–005 as well as a repeat of all migrations.
-      const upgrade='006_generation.sql';
+      // Exercise an upgrade from 001–006 as well as a repeat of all migrations.
+      const upgrade='007_publication.sql';
       const source=read('migrations/'+upgrade);
       const legacy=plans[dataset].replace(source,'').replace(
         `INSERT INTO public.schema_history(name,checksum) VALUES ('${upgrade}','${hash(source)}');`,'');
@@ -67,7 +67,7 @@ async function check(){
         if(dataset==='b') console.log(query(db,read('tests/integrity.sql')).split('\n').filter(l=>l.startsWith('integrity:')).join('\n'));
         if(dataset==='a') console.log(report.split('\n').filter(l=>l.includes('Scan')||l.includes('Execution Time')).join('\n'));
       }
-      console.log(dataset+': обновление 001–005 → 006, повторный запуск, защита набора/контрольных сумм и вход технических ролей OK');
+      console.log(dataset+': обновление 001–006 → 007, повторный запуск, защита набора/контрольных сумм и вход технических ролей OK');
     }
     // Two administrator changes serialize on the same lock as profile changes.
     query('test_b',`SET search_path=timetable,pg_catalog;

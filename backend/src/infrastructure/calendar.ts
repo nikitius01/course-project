@@ -39,7 +39,7 @@ type Position = {
   roomId: string; room: string; buildingId: string; building: string; group: string;
 };
 type Entry = {
-  id: string; groupId: string; lessonType: string; original: Position; current: Position;
+  revision: string; id: string; groupId: string; lessonType: string; original: Position; current: Position;
   cancelled: boolean; changed: boolean; matchesOriginal: boolean; matchesCurrent: boolean;
 };
 
@@ -47,7 +47,7 @@ type Entry = {
 // a teacher replacement is visible on the old side without adding a lesson.
 const entries = `
 WITH positions AS (
- SELECT o.occurrence_id::text id, s.group_id::text AS "groupId", o.lesson_type AS "lessonType",
+ SELECT s.revision::text revision,o.occurrence_id::text id, s.group_id::text AS "groupId", o.lesson_type AS "lessonType",
    o.is_cancelled AS cancelled, c.change_id IS NOT NULL AS changed, v.original,
    v.labels || jsonb_build_object('date',v.day,'slotId',v.slot,'teacherId',v.teacher::text,
      'disciplineId',v.discipline::text,'roomId',v.room::text,'buildingId',r.building_id::text,
@@ -72,7 +72,7 @@ WITH positions AS (
    AND ($9::bigint IS NULL OR o.occurrence_id=$9)
    AND ($9 IS NOT NULL OR o.lesson_date BETWEEN $3 AND $4 OR o.original_date BETWEEN $3 AND $4)
 )
-SELECT a.id,a."groupId",a."lessonType",a.cancelled,a.changed,a.info AS original,b.info AS current,
+SELECT a.revision,a.id,a."groupId",a."lessonType",a.cancelled,a.changed,a.info AS original,b.info AS current,
  a.matches AS "matchesOriginal", b.matches AS "matchesCurrent"
 FROM positions a JOIN positions b USING(id)
 WHERE a.original AND NOT b.original AND ($9 IS NOT NULL OR b.matches OR (a.changed AND a.matches))
@@ -122,5 +122,5 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
 export async function lesson(db: Database, id: string) {
   const row = (await db.query<Entry>(entries, [null,null,null,null,null,null,null,'',id])).rows[0];
   if (!row) throw absent();
-  return detail(row);
+  return {data:detail(row), revision:row.revision};
 }

@@ -12,6 +12,8 @@ BEGIN
     OR has_column_privilege('timetable_worker','timetable.teacher_block','reason','SELECT')
     OR has_column_privilege('timetable_api','timetable.schedule','status','UPDATE')
     OR has_function_privilege('timetable_worker','timetable.publish_batch(bigint,text,bigint[],bigint[])','EXECUTE')
+    OR has_function_privilege('timetable_worker','timetable.publish_reviewed(bigint,text,bigint[],bigint[],jsonb,text)','EXECUTE')
+    OR NOT has_function_privilege('timetable_api','timetable.publish_reviewed(bigint,text,bigint[],bigint[],jsonb,text)','EXECUTE')
     OR has_function_privilege('timetable_api','timetable.materialize_lessons(bigint,integer,date)','EXECUTE')
  THEN RAISE EXCEPTION 'EXCESSIVE_PRIVILEGES'; END IF;
  IF NOT has_column_privilege('timetable_worker','timetable.teacher_block','block_date','SELECT')

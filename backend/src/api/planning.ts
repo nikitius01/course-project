@@ -145,10 +145,26 @@ export function registerPlanning(api: FastifyInstance, db: Database) {
     }
     const created = (await c.query(`INSERT INTO timetable.schedule(group_id,term_id,author_id,source_id)
       VALUES ($1,$2,$3,$4) RETURNING schedule_id::text id`,[groupId,termId,req.auth!.user.id,sourceId])).rows[0];
-    if (sourceId) await c.query(`INSERT INTO timetable.schedule_entry(schedule_id,entry_no,load_id,day_of_week,
+    // Split a live series spanning the cutoff only in the copy. A future
+    // occurrence can then be edited without rewriting historical dates.
+    if (sourceId) await c.query(`WITH mixed AS (
+      SELECT o.entry_no FROM timetable.lesson_occurrence o JOIN timetable.schedule s USING(schedule_id)
+      JOIN timetable.time_slot t USING(slot_id) WHERE s.status='PUBLISHED' AND o.schedule_id=$2
+      GROUP BY o.entry_no HAVING min(o.lesson_date+t.start_time)<=(statement_timestamp() AT TIME ZONE 'Europe/Minsk')
+        AND max(o.lesson_date+t.start_time)>(statement_timestamp() AT TIME ZONE 'Europe/Minsk')
+    ), copies AS (
+      SELECT e.*,x.original_date,row_number() OVER(PARTITION BY e.entry_no ORDER BY x.original_date) AS seq
+      FROM timetable.schedule_entry e LEFT JOIN mixed m USING(entry_no)
+      LEFT JOIN timetable.expanded_entry x ON x.schedule_id=e.schedule_id AND x.entry_no=m.entry_no
+      WHERE e.schedule_id=$2
+    )
+    INSERT INTO timetable.schedule_entry(schedule_id,entry_no,load_id,day_of_week,
       week_type,single_date,slot_id,discipline_id,teacher_id,room_id,lesson_type,pinned)
-      SELECT $1,entry_no,load_id,day_of_week,week_type,single_date,slot_id,discipline_id,teacher_id,room_id,lesson_type,pinned
-      FROM timetable.schedule_entry WHERE schedule_id=$2`,[created.id,sourceId]);
+      SELECT $1,CASE WHEN seq=1 THEN entry_no ELSE max(entry_no) OVER()+
+        row_number() OVER(ORDER BY entry_no,original_date) END,load_id,
+        CASE WHEN original_date IS NULL THEN day_of_week END,
+        CASE WHEN original_date IS NULL THEN week_type END,coalesce(original_date,single_date),
+        slot_id,discipline_id,teacher_id,room_id,lesson_type,pinned FROM copies`,[created.id,sourceId]);
     return version(reply.code(201),await schedule(c,created.id));
   }));
   api.get<{ Params: Params; Querystring: Query }>(versions + '/:id', { config,
@@ -197,6 +213,15 @@ export function registerPlanning(api: FastifyInstance, db: Database) {
         const no = create ? (existing.at(-1)?.entryNo ?? 0) + 1 : numberOf(req.params.entryNo);
         const old = existing.find(e => e.entryNo === no);
         if (!create && !old) throw missing();
+        if (old && (method==='DELETE' || Object.keys(req.body).some(k=>k!=='pinned'))) {
+          const history=await c.query(`SELECT FROM timetable.expanded_entry e JOIN timetable.time_slot t USING(slot_id)
+            JOIN timetable.schedule published USING(group_id,term_id)
+            WHERE e.schedule_id=$1 AND e.entry_no=$2 AND published.status='PUBLISHED'
+              AND e.original_date+t.start_time<=(clock_timestamp() AT TIME ZONE 'Europe/Minsk')
+              AND EXISTS (SELECT FROM timetable.lesson_occurrence o WHERE o.schedule_id=published.schedule_id
+                AND (o.lesson_date,o.slot_id)=(e.original_date,e.slot_id)) LIMIT 1`,[s.id,no]);
+          if (history.rowCount) throw new AppError(409,'PAST_LESSON','Сохраните прошедшие занятия. Измените только будущие даты.');
+        }
         if (method === 'DELETE') {
           await c.query('DELETE FROM timetable.schedule_entry WHERE schedule_id=$1 AND entry_no=$2',[s.id,no]);
           return { schedule: await schedule(c,s.id), item: null };
