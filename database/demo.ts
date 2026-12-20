@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
-import { generate, plan } from './migrate.ts';
+import { generate, demoPlan } from './migrate.ts';
 
 const file = '.env.demo';
 
@@ -30,20 +30,6 @@ const compose = (args: string[], input?: string) => {
 
 compose(['up', '-d', '--wait', 'db']);
 
-const sql = plan('a', secrets).replace(
-  /COMMIT;\s*$/,
-  () => `
--- Эта метка создаётся только в отдельной демонстрационной базе.
-DO $$ BEGIN
- IF NOT EXISTS(SELECT FROM public.schema_history WHERE name='demo') THEN
-   UPDATE timetable.user_account SET must_change_password=false
-    WHERE login IN ('teacher1','admin','student1','dispatcher');
-   INSERT INTO public.schema_history(name,checksum) VALUES ('demo','local-preview');
- END IF;
-END $$;
-COMMIT;`,
-);
-
 compose(
   [
     'exec',
@@ -59,5 +45,5 @@ compose(
     '-d',
     'schedule_app',
   ],
-  sql,
+  demoPlan(secrets),
 );

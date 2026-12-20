@@ -18,6 +18,7 @@ import {
   useLook,
   fmt,
   today,
+  demo,
   add,
   monday,
   days,
@@ -283,12 +284,15 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
   const start = term.startsOn,
     end = term.endsOn,
     clamp = (s: string) => (s < start ? start : s > end ? end : s);
+  // В демонстрационной базе полное расписание занятий есть за одну неделю.
+  const demoDate = '2026-12-14';
+  const initialDate = demo && start <= demoDate && demoDate <= end ? demoDate : now;
   const date = clamp(
     /^\d{4}-\d\d-\d\d$/.test(f.date) && Number.isFinite(Date.parse(f.date))
       ? f.date
-      : now < start || now > end
+      : initialDate < start || initialDate > end
         ? start
-        : now,
+        : initialDate,
   );
   const week = monday(date),
     view = f.view || 'week',

@@ -95,9 +95,7 @@ END $$;\n`;
     }
 
     const checksum = hash(source);
-    source = source.replace(/@(\w+)_HASH@/g, (_, role: string) =>
-      passwordHash(secrets[role + '_PASSWORD']!),
-    );
+    source = withPasswords(source, secrets);
     sql += `DO $$
 BEGIN
   IF EXISTS (
@@ -117,4 +115,44 @@ INSERT INTO public.schema_history(name,checksum) VALUES ('${file}','${checksum}'
   }
 
   return sql + read('grants.sql') + '\nCOMMIT;\n';
+}
+
+function withPasswords(source: string, secrets: Secrets) {
+  return source.replace(/@(\w+)_HASH@/g, (_, role: string) =>
+    passwordHash(secrets[role + '_PASSWORD']!),
+  );
+}
+
+export function demoPlan(secrets: Secrets) {
+  const snapshot = read('seeds/demo.sql').replace('@ACCOUNTS@', () =>
+    withPasswords(read('seeds/accounts.sql'), secrets),
+  );
+
+  // Старые демонстрационные тома создавались на наборе А. Сохраняем их контрольные суммы.
+  return `
+\\set legacy false
+SELECT to_regclass('public.schema_history') IS NOT NULL AS installed \\gset
+\\if :installed
+  SELECT EXISTS (SELECT FROM public.schema_history WHERE name='dataset' AND checksum='a') AS legacy \\gset
+\\endif
+\\if :legacy
+  ${plan('a', secrets)}
+\\else
+  ${plan('empty', secrets)}
+\\endif
+
+-- Новые значения ENUM доступны после фиксации миграций.
+BEGIN;
+SELECT pg_advisory_xact_lock(134,400);
+SELECT NOT EXISTS (SELECT FROM public.schema_history WHERE name='demo') AS initialize,
+       NOT :'legacy'::boolean AS load_snapshot \\gset
+\\if :initialize
+  \\if :load_snapshot
+    ${snapshot}
+  \\endif
+  UPDATE timetable.user_account SET must_change_password=false
+    WHERE login IN ('teacher1','admin','student1','dispatcher');
+  INSERT INTO public.schema_history(name,checksum) VALUES ('demo','local-preview');
+\\endif
+COMMIT;`;
 }

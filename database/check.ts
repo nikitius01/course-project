@@ -1,7 +1,7 @@
 import { spawnSync, spawn } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { strict as assert } from 'node:assert';
-import { generate, plan, read, files, hash } from './migrate.ts';
+import { demoPlan, generate, plan, read, files, hash } from './migrate.ts';
 
 const secrets = generate();
 const plans = { a: plan('a', secrets), b: plan('b', secrets), empty: plan('empty', secrets) };
@@ -204,6 +204,33 @@ async function check() {
           ': обновление 001–008 → 009, повторный запуск, защита набора/контрольных сумм и вход технических ролей OK',
       );
     }
+    query('postgres', 'CREATE DATABASE test_demo;');
+    const demo = demoPlan(secrets);
+    const summary = `
+      SELECT count(*), count(DISTINCT faculty_id),
+        (SELECT count(*) FROM timetable.actual_lesson),
+        (SELECT count(*) FROM timetable.actual_lesson WHERE lesson_date BETWEEN '2026-12-14' AND '2026-12-20'),
+        (SELECT count(*) FROM timetable.teacher_lesson WHERE lesson_date BETWEEN '2026-12-14' AND '2026-12-20'),
+        (SELECT count(*) FROM timetable.user_account WHERE NOT must_change_password)
+      FROM timetable.academic_group;
+    `;
+    query('test_demo', demo);
+    assert.equal(query('test_demo', summary), '417|13|1086|604|558|4');
+    query(
+      'test_demo',
+      "UPDATE timetable.academic_group SET specialty='Проверка' WHERE name='СДП-КБ-251';",
+    );
+    query('test_demo', demo);
+    assert.equal(query('test_demo', summary), '417|13|1086|604|558|4');
+    assert.equal(
+      query('test_demo', "SELECT specialty FROM timetable.academic_group WHERE name='СДП-КБ-251';"),
+      'Проверка',
+    );
+    query('test_a', demo);
+    assert.equal(query('test_a', 'SELECT count(*) FROM timetable.actual_lesson;'), '2447');
+    console.log(
+      'Демо: 417 групп, 13 факультетов, 1086 занятий. Повторный запуск и прежний набор А проверены.',
+    );
     // Оба изменения администраторов используют ту же блокировку, что и изменения профиля.
     query(
       'test_b',
