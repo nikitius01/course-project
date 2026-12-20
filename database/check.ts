@@ -10,9 +10,10 @@ for (const [dataset, sql] of Object.entries(plans)) {
   const tables = [...sql.matchAll(/^CREATE TABLE (?:IF NOT EXISTS )?([a-z_.]+)/gm)].map(
     (m) => m[1],
   );
-  assert.equal(tables.length, 26);
-  assert.equal(new Set(tables).size, 26);
+  assert.equal(tables.length, 27);
+  assert.equal(new Set(tables).size, 27);
   for (const name of [
+    'faculty',
     'lesson_occurrence',
     'lesson_reservation',
     'generation_job',
@@ -94,12 +95,11 @@ async function check() {
     for (const dataset of ['empty', 'a', 'b'] as const) {
       const db = 'test_' + dataset;
       query('postgres', 'CREATE DATABASE ' + db + ';');
-      // Проверяем обновление с миграций 001–007 и повторное применение всего набора.
-      const upgrade = '008_shared_lessons.sql';
+      // Проверяем обновление с миграций 001–008 и повторное применение всего набора.
+      const upgrade = '009_faculties.sql';
       const source = read('migrations/' + upgrade);
       const legacy = plans[dataset]
         .replace(source, '')
-        .replace('actual_lesson, lesson_teacher, group_tree', 'actual_lesson, group_tree')
         .replace(
           `INSERT INTO public.schema_history(name,checksum) VALUES ('${upgrade}','${hash(source)}');`,
           '',
@@ -201,7 +201,7 @@ async function check() {
 
       console.log(
         dataset +
-          ': обновление 001–007 → 008, повторный запуск, защита набора/контрольных сумм и вход технических ролей OK',
+          ': обновление 001–008 → 009, повторный запуск, защита набора/контрольных сумм и вход технических ролей OK',
       );
     }
     // Оба изменения администраторов используют ту же блокировку, что и изменения профиля.

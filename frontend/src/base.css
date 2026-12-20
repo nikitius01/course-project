@@ -761,3 +761,12 @@ tr:hover td {
     gap: 14px;
   }
 }
+
+.filters label:has(.faculty-select) {
+  flex: 2 1 240px;
+  min-width: 0;
+}
+.faculty-select {
+  width: 100%;
+  text-overflow: ellipsis;
+}

@@ -66,10 +66,11 @@ export const resources: Resource[] = [
     path: 'groups',
     table: 'academic_group',
     key: 'group_id',
-    optional: ['parentGroupId'],
+    optional: ['parentGroupId', 'facultyId'],
     fields: {
       name: text(40),
       course: integer(6),
+      facultyId: id,
       specialty: text(160),
       parentGroupId: nullable(id),
     },

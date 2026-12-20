@@ -2,7 +2,7 @@ SET search_path = timetable, pg_catalog;
 
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM pg_tables WHERE schemaname = 'timetable') <> 25
+  IF (SELECT count(*) FROM pg_tables WHERE schemaname = 'timetable') <> 26
     OR EXISTS (SELECT FROM pg_constraint WHERE connamespace = 'timetable'::regnamespace
     AND contype IN ('f', 'c', 'x') AND NOT convalidated)
   THEN
@@ -46,4 +46,4 @@ BEGIN
   END IF;
 END $$;
 
-SELECT 'schema: 25 application tables; validated foreign keys/checks/exclusions; role boundaries OK';
+SELECT 'schema: 26 application tables; validated foreign keys/checks/exclusions; role boundaries OK';

@@ -8,6 +8,8 @@ export type Period = { from: string; to: string };
 export type Filter = Period & {
   scope: 'mine' | 'group' | 'teacher' | 'room';
   groupId?: string;
+  facultyId?: string;
+  course?: string;
   teacherId?: string;
   roomId?: string;
   buildingId?: string;
@@ -298,7 +300,18 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
       throw new AppError(400, 'INVALID_SCOPE', 'Проверьте выбранный режим и идентификаторы.');
     }
 
-    const groups = await groupScope(client, user, query.groupId, mine);
+    let groups = await groupScope(client, user, query.groupId, mine);
+    if (query.facultyId || query.course) {
+      const selection = await client.query<{ id: string }>(
+        `SELECT group_id::text AS id
+         FROM timetable.academic_group
+         WHERE ($1::bigint IS NULL OR faculty_id = $1)
+           AND ($2::smallint IS NULL OR course = $2)
+           AND ($3::bigint[] IS NULL OR group_id = ANY($3))`,
+        [query.facultyId, query.course, groups],
+      );
+      groups = selection.rows.map((row) => row.id);
+    }
     const teacher = mine && user.role === 'TEACHER' ? user.teacherId : query.teacherId;
     for (const [table, column, value] of [
       ['teacher', 'person_id', teacher],
@@ -331,7 +344,9 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
       [term, groups],
     );
     const missingGroupIds =
-      groups?.filter((id) => !published.rows.some((row) => row.id === id)) ?? [];
+      (mine || query.groupId ? groups : null)?.filter(
+        (id) => !published.rows.some((row) => row.id === id),
+      ) ?? [];
     const { rows } = await client.query<Entry>(entries, [
       term,
       groups,
@@ -390,6 +405,7 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
             WHERE
               group_id = $1
           ) AS grp,
+          (SELECT name FROM timetable.faculty WHERE faculty_id = $5) AS faculty,
           (
             SELECT
               full_name
@@ -416,10 +432,18 @@ export async function calendar(db: Database, user: UserProfile, query: Filter) {
               building_id = $4
           ) AS building
       `,
-      [mine ? user.groupId : query.groupId, teacher, query.roomId, query.buildingId],
+      [
+        mine ? user.groupId : query.groupId,
+        teacher,
+        query.roomId,
+        query.buildingId,
+        query.facultyId,
+      ],
     );
     const description = [
       mine && 'Мои занятия',
+      labels.faculty,
+      query.course && query.course + ' курс',
       labels.grp,
       labels.teacher,
       labels.room && 'Ауд. ' + labels.room,

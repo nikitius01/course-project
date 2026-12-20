@@ -254,9 +254,16 @@ function Shell({ user, update }: { user: UserProfile; update: (s?: SessionRespon
     queryFn: async () =>
       Object.fromEntries(
         await Promise.all(
-          ['terms', 'groups', 'teachers', 'rooms', 'buildings', 'time-slots', 'disciplines'].map(
-            async (k) => [k, await all('lookups/' + k)] as const,
-          ),
+          [
+            'terms',
+            'faculties',
+            'groups',
+            'teachers',
+            'rooms',
+            'buildings',
+            'time-slots',
+            'disciplines',
+          ].map(async (k) => [k, await all('lookups/' + k)] as const),
         ),
       ),
   });

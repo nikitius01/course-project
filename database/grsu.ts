@@ -1,3 +1,4 @@
+import { syncGroups } from './groups.ts';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import pg from 'pg';
@@ -113,6 +114,7 @@ try {
     JSON.stringify(prepared),
   ]);
   await db.query(read('grsu.sql'));
+  await syncGroups(db);
   const check = await db.query(`
     SELECT (SELECT count(*)::int FROM timetable.actual_lesson) AS total,
       (SELECT count(*)::int FROM timetable.actual_lesson

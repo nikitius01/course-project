@@ -1,3 +1,4 @@
+import { GroupFilters } from './GroupFilters';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -21,7 +22,7 @@ import {
 } from './ui';
 
 const catalog: Record<string, string[]> = {
-  groups: ['Группы', 'name', 'course', 'specialty', 'parentGroupId'],
+  groups: ['Группы', 'name', 'facultyId', 'course', 'specialty', 'parentGroupId'],
   people: ['Персоны', 'fullName', 'email', 'phone'],
   students: ['Студенты', 'personId', 'studentNumber', 'groupId'],
   teachers: ['Преподаватели', 'personId', 'department', 'position'],
@@ -36,6 +37,7 @@ const catalog: Record<string, string[]> = {
 
 const titles: Row = {
   name: 'Название',
+  facultyId: 'Факультет',
   course: 'Курс',
   specialty: 'Специальность',
   parentGroupId: 'Родительская группа',
@@ -84,9 +86,11 @@ export default function Admin() {
     [edit, set] = useState<Row | null>(null),
     [cursor, page] = useState(''),
     [reset, password] = useState(false);
+  const [selection, selectGroups] = useState({ facultyId: '', course: '' });
+  const filter = k === 'groups' ? selection : {};
   const list = useQuery({
-    queryKey: ['admin', base, search, cursor],
-    queryFn: () => api(base + '?' + query({ q: search, cursor })),
+    queryKey: ['admin', base, search, cursor, filter],
+    queryFn: () => api(base + '?' + query({ q: search, cursor, ...filter })),
   });
   const people = useQuery({
     queryKey: ['admin', 'people'],
@@ -95,7 +99,10 @@ export default function Admin() {
   });
   const choices: Record<string, Row[]> = {
     personId: people.data || [],
-    parentGroupId: l.groups,
+    facultyId: l.faculties,
+    parentGroupId: l.groups.filter(
+      (g) => g.facultyId === (edit?.facultyId || '3') && g.id !== edit?.id,
+    ),
     groupId: l.groups,
     buildingId: l.buildings,
     role: opts(roles),
@@ -129,7 +136,11 @@ export default function Admin() {
           className="primary"
           onClick={() => {
             a.reset();
-            set({});
+            set(
+              k === 'groups'
+                ? { facultyId: selection.facultyId || '3', course: selection.course }
+                : {},
+            );
           }}
         >
           <Plus />
@@ -146,6 +157,15 @@ export default function Admin() {
                 .filter(([id]) => id !== 'accounts')
                 .map(([id, [label]]) => ({ id, label }))}
               onChange={(e) => nav('/admin/catalog/' + e.target.value)}
+            />
+          )}
+          {k === 'groups' && (
+            <GroupFilters
+              value={selection}
+              change={(next) => {
+                selectGroups(next);
+                page('');
+              }}
             />
           )}
           <label>
@@ -210,7 +230,12 @@ export default function Admin() {
             {properties.map((x) =>
               choices[x] ? (
                 <Select
-                  key={x}
+                  key={x === 'parentGroupId' ? x + edit.facultyId : x}
+                  onChange={
+                    x === 'facultyId'
+                      ? (e) => set({ ...edit, facultyId: e.target.value, parentGroupId: null })
+                      : undefined
+                  }
                   name={x}
                   title={titles[x]}
                   items={choices[x]}

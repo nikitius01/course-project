@@ -217,6 +217,30 @@ test('T07, T08. Б — публикация, параллельные подгр
   await b.admin(mine + term, 403);
 });
 
+test('Факультет и курс ограничивают группы, календарь и экспорт', async () => {
+  const faculties = await a.dispatcher('lookups/faculties');
+  assert.equal(faculties.items.length, 13);
+  assert.equal(
+    faculties.items.find((row: { id: string }) => row.id === '3').label,
+    'Факультет математики и информатики',
+  );
+  const groups = await a.dispatcher('lookups/groups?facultyId=3&course=2');
+  assert.equal(groups.items.length, 6);
+  assert.equal((await a.dispatcher('lookups/groups?facultyId=3&course=1')).items.length, 0);
+  assert.equal((await a.student('lookups/groups?facultyId=3&course=2')).items.length, 1);
+  const selection = 'scope=group&groupId=1&facultyId=3&course=2&' + week;
+  const data = await a.dispatcher('calendar?' + selection);
+  assert.equal(data.activeCount, 24);
+  assert.match(data.description, /Факультет математики и информатики · 2 курс/);
+  const empty = selection.replace('facultyId=3', 'facultyId=10');
+  assert.equal((await a.dispatcher('calendar?' + empty)).activeCount, 0);
+  await a.dispatcher(
+    'calendar/export?' + empty + '&revision=' + data.revision + '&format=pdf',
+    409,
+  );
+  await a.dispatcher('calendar?' + selection.replace('course=2', 'course=7'), 400);
+});
+
 test('Справочники фильтров скрывают контакты и чужие группы', async () => {
   assert.equal((await b.student('lookups/groups')).items.length, 2);
   for (const resource of ['teachers', 'buildings', 'rooms', 'time-slots', 'terms', 'disciplines']) {

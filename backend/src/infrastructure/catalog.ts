@@ -57,7 +57,14 @@ export class Catalog {
     this.db = db;
   }
 
-  async list(r: Resource, q: string, limit: number, cursor: string) {
+  async list(
+    r: Resource,
+    q: string,
+    limit: number,
+    cursor: string,
+    facultyId?: string,
+    course?: string,
+  ) {
     const search =
       r.path === 'groups'
         ? 'strpos(lower(item.name), lower($2))>0'
@@ -75,6 +82,14 @@ export class Catalog {
               timetable.${r.table} x
             WHERE
               x.${r.key} > $1::bigint
+              ${
+                r.path === 'groups'
+                  ? `
+                AND ($4::bigint IS NULL OR x.faculty_id = $4)
+                AND ($5::smallint IS NULL OR x.course = $5)
+              `
+                  : ''
+              }
           ) item
         WHERE
           $2 = ''
@@ -84,7 +99,7 @@ export class Catalog {
         LIMIT
           $3
       `,
-      [cursor, q, limit + 1],
+      [cursor, q, limit + 1, ...(r.path === 'groups' ? [facultyId, course] : [])],
     );
 
     return {

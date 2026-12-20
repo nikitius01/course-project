@@ -38,6 +38,8 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
     ...period,
     scope: { enum: ['mine', 'group', 'teacher', 'room'] },
     groupId: id,
+    facultyId: id,
+    course: { type: 'string', pattern: '^[1-6]$' },
     teacherId: id,
     roomId: id,
     buildingId: id,
@@ -115,15 +117,18 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
 
   // Для фильтров календаря доступны только публичные идентификаторы и названия.
   const lookups = {
+    faculties: 'SELECT faculty_id::text id, name label FROM timetable.faculty',
     groups: `
       SELECT
         group_id::text id,
         name label,
+        faculty_id::text AS "facultyId",
+        course,
         parent_group_id::text AS "parentGroupId"
       FROM
         timetable.academic_group
       WHERE
-        $3::bigint IS NULL
+        ($3::bigint IS NULL
         OR group_id IN (
           SELECT
             root_id
@@ -131,7 +136,9 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
             timetable.group_tree
           WHERE
             member_id = $3
-        )
+        ))
+        AND ($4::bigint IS NULL OR faculty_id = $4)
+        AND ($5::smallint IS NULL OR course = $5)
     `,
     teachers: `
         SELECT
@@ -172,13 +179,26 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
     disciplines: 'SELECT discipline_id::text id, name label FROM timetable.discipline',
   };
   for (const [resource, sql] of Object.entries(lookups)) {
-    api.get<{ Querystring: { q?: string; cursor?: string; limit?: string } }>(
+    api.get<{
+      Querystring: {
+        q?: string;
+        cursor?: string;
+        limit?: string;
+        facultyId?: string;
+        course?: string;
+      };
+    }>(
       prefix + '/lookups/' + resource,
       {
         config: read,
         schema: {
           querystring: fields(
-            { q: search, cursor: id, limit: { type: 'string', pattern: '^([1-9][0-9]?|100)$' } },
+            {
+              q: search,
+              cursor: id,
+              limit: { type: 'string', pattern: '^([1-9][0-9]?|100)$' },
+              ...(resource === 'groups' ? { facultyId: id, course: filters.course } : {}),
+            },
             [],
           ),
         },
@@ -189,7 +209,11 @@ export function registerCalendar(api: FastifyInstance, db: Database) {
         const user = req.auth!.user;
         const args: unknown[] = [q, cursor ? checkId(cursor) : '0'];
         if (resource === 'groups') {
-          args.push(user.role === 'STUDENT' ? user.groupId : null);
+          args.push(
+            user.role === 'STUDENT' ? user.groupId : null,
+            req.query.facultyId && checkId(req.query.facultyId),
+            req.query.course,
+          );
         }
 
         const { rows } = await db.query(

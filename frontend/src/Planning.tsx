@@ -1,3 +1,4 @@
+import { GroupFilters, groupsFor } from './GroupFilters';
 import { useState, useRef } from 'react';
 import { useLocation, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { Plus, Copy, WandSparkles, Pin, Send } from 'lucide-react';
@@ -42,8 +43,13 @@ export default function Planning() {
     nav = useNavigate(),
     [, , mode, id] = useLocation().pathname.split('/'),
     [params, set] = useSearchParams();
+  const selection = {
+    facultyId: params.get('facultyId') || '',
+    course: params.get('course') || '',
+  };
+  const visibleGroups = groupsFor(l.groups, selection);
   const termId = params.get('term') || l.terms[0]?.id,
-    groupId = params.get('group') || l.groups[0]?.id;
+    groupId = visibleGroups.find((g) => g.id === params.get('group'))?.id || visibleGroups[0]?.id;
   const all = useData('schedules?' + query({ termId })),
     loads = useData('loads?' + query({ termId }));
   const rows: Row[] = all.data?.items || [],
@@ -120,14 +126,15 @@ export default function Planning() {
             title="Семестр"
             items={l.terms}
             value={termId}
-            onChange={(e) => set({ term: e.target.value, group: groupId })}
+            onChange={(e) => set({ ...selection, term: e.target.value, group: groupId })}
           />
+          <GroupFilters value={selection} change={(next) => set({ term: termId, ...next })} />
           {!gen && !pub && (
             <Select
               title="Группа"
-              items={l.groups}
+              items={visibleGroups}
               value={groupId}
-              onChange={(e) => set({ term: termId, group: e.target.value })}
+              onChange={(e) => set({ ...selection, term: termId, group: e.target.value })}
             />
           )}
         </div>
@@ -137,7 +144,14 @@ export default function Planning() {
         {!termId || !groupId ? (
           <p>Заполните группы и семестры в справочниках</p>
         ) : gen || pub ? (
-          <Batch key={termId} publish={pub} termId={termId} rows={rows} plans={plans} />
+          <Batch
+            key={termId}
+            visibleGroups={visibleGroups}
+            publish={pub}
+            termId={termId}
+            rows={rows}
+            plans={plans}
+          />
         ) : load ? (
           <Loads
             key={termId + ':' + groupId}
@@ -649,6 +663,7 @@ function Entry({ r, t, items, edit, name, close }: Row) {
 }
 
 function Batch({
+  visibleGroups,
   termId,
   rows,
   plans,
@@ -657,6 +672,7 @@ function Batch({
   termId: string;
   rows: Row[];
   plans: Row[];
+  visibleGroups: Row[];
   publish: boolean;
 }) {
   const l = useLook(),
@@ -772,8 +788,17 @@ function Batch({
           ? 'Выберите по одному черновику для каждой группы. Проверка учитывает все выбранные версии вместе.'
           : 'Укажите группы и при необходимости выберите черновики с закреплёнными парами.'}
       </p>
+      {ids.some((id) => !visibleGroups.some((g) => g.id === id)) && (
+        <p role="status">
+          Выбраны также группы вне фильтра ·{' '}
+          {ids
+            .filter((id) => !visibleGroups.some((g) => g.id === id))
+            .map((id) => label(l.groups, id))
+            .join(', ')}
+        </p>
+      )}
       <div className="choices">
-        {l.groups.map((g) => {
+        {visibleGroups.map((g) => {
           const list = drafts.filter((x) => x.groupId === g.id);
           return (
             <div key={g.id} className="inset">

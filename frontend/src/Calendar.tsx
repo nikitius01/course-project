@@ -1,3 +1,4 @@
+import { GroupFilters, groupsFor } from './GroupFilters';
 import { useState, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -301,7 +302,16 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
 
     set(copy, { replace: true });
   };
-  const groupId = f.groupId || (scope === 'group' ? l.groups[0]?.id : ''),
+  const ownGroup =
+    scope === 'mine' && u.role === 'STUDENT'
+      ? l.groups.find((g: Row) => g.id === u.groupId)
+      : undefined;
+  const filtersForGroups = ownGroup
+    ? { facultyId: ownGroup.facultyId, course: String(ownGroup.course) }
+    : f;
+  const groups = groupsFor(l.groups, filtersForGroups);
+  const groupId =
+      groups.find((g) => g.id === f.groupId)?.id || (scope === 'group' ? groups[0]?.id : ''),
     teacherId = f.teacherId || (scope === 'teacher' ? l.teachers[0]?.id : ''),
     roomId = f.roomId || (scope === 'room' ? l.rooms[0]?.id : '');
   const from = view === 'term' ? start : view === 'week' ? week : date,
@@ -311,12 +321,14 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
     from,
     to,
     groupId,
+    facultyId: ownGroup ? undefined : f.facultyId,
+    course: ownGroup ? undefined : f.course,
     teacherId,
     roomId,
     buildingId: f.buildingId,
     q: f.q,
   });
-  const q = useData('calendar?' + selection),
+  const q = useData(scope === 'group' && !groupId ? '' : 'calendar?' + selection),
     data = q.data;
   const dates = Array.from(
     { length: Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1 },
@@ -507,6 +519,8 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
             onChange={(e) =>
               change({
                 scope: e.target.value,
+                facultyId: '',
+                course: '',
                 groupId: '',
                 teacherId: '',
                 roomId: '',
@@ -514,7 +528,12 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
               })
             }
           />
-          {scope !== 'mine' && filter('Группа', 'groupId', l.groups, groupId, scope === 'group')}
+          <GroupFilters
+            value={filtersForGroups}
+            fixed={!!ownGroup}
+            change={(next) => change({ ...next, groupId: '' })}
+          />
+          {scope !== 'mine' && filter('Группа', 'groupId', groups, groupId, scope === 'group')}
           {scope !== 'mine' &&
             filter('Преподаватель', 'teacherId', l.teachers, teacherId, scope === 'teacher')}
           {filter('Аудитория', 'roomId', l.rooms, roomId, scope === 'room')}
@@ -558,6 +577,7 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
           </button>
         </div>
         <Status q={q} />
+        {scope === 'group' && !groupId && <p className="empty">Групп по этим фильтрам нет</p>}
         {data && (
           <>
             {data.publicationState === 'PARTIAL' && (

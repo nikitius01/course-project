@@ -27,7 +27,26 @@ for (const demo of [false, true]) {
     max: 2,
   });
   try {
-    const groups = await db.query('SELECT group_id, name FROM timetable.academic_group');
+    const directory = JSON.parse(readFileSync('database/grsu-groups.json', 'utf8'));
+    const expectedGroups = directory.flatMap((f) =>
+      Object.entries(f.courses).flatMap(([course, names]) =>
+        names.map((name) => [f.id, f.name, course, name].join('|')),
+      ),
+    );
+    const actualGroups = await db.query(`
+      SELECT faculty_id, f.name AS faculty, course, g.name
+      FROM timetable.academic_group g JOIN timetable.faculty f USING (faculty_id)
+    `);
+    const labels = new Set(
+      actualGroups.rows.map((g) => [g.faculty_id, g.faculty, g.course, g.name].join('|')),
+    );
+    for (const key of expectedGroups) {
+      assert(labels.has(key), key);
+    }
+    console.log('Сверены факультеты и курсы для групп ГрГУ', expectedGroups.length);
+    const groups = await db.query(
+      'SELECT group_id, name FROM timetable.academic_group WHERE faculty_id = 3',
+    );
     assert.equal(groups.rowCount, 36);
     const eventKey = (e) => [e.date, e.start, e.end, e.title, e.room].join('|');
     for (const g of groups.rows) {

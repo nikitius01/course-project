@@ -7,7 +7,7 @@ import { AppError } from '../domain/errors.ts';
 
 type Body = Record<string, unknown>;
 type Params = { id: string; disciplineId: string };
-type Query = { q?: string; cursor?: string; limit?: string };
+type Query = { q?: string; cursor?: string; limit?: string; facultyId?: string; course?: string };
 
 const version = (req: FastifyRequest) => req.headers['if-match'];
 
@@ -44,6 +44,12 @@ export function registerCatalog(api: FastifyInstance, db: Database) {
             properties: {
               q: { type: 'string', maxLength: 180, pattern: '^[^\\x00]*$' },
               cursor: { type: 'string' },
+              ...(r.path === 'groups'
+                ? {
+                    facultyId: { type: 'string', pattern: '^[1-9][0-9]{0,18}$' },
+                    course: { type: 'string', pattern: '^[1-6]$' },
+                  }
+                : {}),
               limit: { type: 'string', pattern: '^([1-9][0-9]?|100)$' },
             },
           },
@@ -51,7 +57,15 @@ export function registerCatalog(api: FastifyInstance, db: Database) {
       },
       async (req) => {
         const { q = '', limit = '30', cursor } = req.query;
-        return store.list(r, q, Number(limit), cursor === undefined ? '0' : checkId(cursor));
+        const { facultyId, course } = req.query;
+        return store.list(
+          r,
+          q,
+          Number(limit),
+          cursor === undefined ? '0' : checkId(cursor),
+          facultyId && checkId(facultyId),
+          course,
+        );
       },
     );
 
