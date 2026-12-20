@@ -92,6 +92,8 @@ export async function api(
       ...(key ? { 'Idempotency-Key': key } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+  }).catch((cause) => {
+    throw new Error('Не удалось связаться с сервером. Проверьте подключение.', { cause });
   });
   const data = res.status === 204 ? {} : await res.json();
   if (!res.ok) {

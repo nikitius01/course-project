@@ -234,6 +234,21 @@ test('T15. Отдельный процесс создаёт 30 назначен�
   }
 });
 
+test('R09. Три независимых расчёта на наборе Б с запуском процесса и записью результата', async (t) => {
+  const durations: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const start = performance.now();
+    const url = await submit('benchmark-' + i);
+    await worker();
+    const job = await get(url);
+    durations.push(Math.round(performance.now() - start));
+    assert.equal(job.status, 'COMPLETED');
+    assert.equal(job.result.assigned, 30);
+    assert.equal(job.result.draftIds.length, 4);
+  }
+  t.diagnostic('Время расчётов, мс · ' + durations.join(', '));
+});
+
 test('T21. Остановка активного задания и явное решение о сохранении', async () => {
   for (const action of ['save', 'discard']) {
     const url = await submit(action, await pinned());

@@ -113,7 +113,11 @@ try {
   registerAssets(api);
   await api.listen({ host, port });
   browser = await chromium.launch({ channel: 'chrome', headless: true });
-  const p = await browser.newPage({ viewport: { width: 1280, height: 840 }, locale: 'ru-RU' });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 840 },
+    locale: 'ru-RU',
+  });
+  const p = await context.newPage();
   p.setDefaultTimeout(6500);
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
@@ -144,6 +148,7 @@ try {
   await click('Сменить пароль');
   await login('student1', next);
   await visible('.calendar');
+  await p.getByText('Расписание ещё не опубликовано', { exact: true }).waitFor();
   await click('Выйти');
   console.log('Смена временного пароля и повторный вход OK');
   await login('admin', secrets.ADMIN_PASSWORD);
@@ -162,6 +167,13 @@ try {
   await click('Новый черновик');
   await click('Занятие');
   const first = await p.locator('input[name=date]').getAttribute('min');
+  const second = await context.newPage();
+  second.setDefaultTimeout(6500);
+  await second.goto(p.url());
+  await second.getByRole('button', { name: 'Занятие', exact: true }).click();
+  await second.fill('input[name=date]', first);
+  await second.selectOption('[name=roomId]', '2');
+  await second.selectOption('[name=slotId]', '3');
   await fill('date', first);
   await p.selectOption('[name=roomId]', '2');
   await click('Свободные аудитории');
@@ -169,6 +181,17 @@ try {
   await p.getByText('Свободно', { exact: false }).first().waitFor();
   await click('Сохранить');
   await visible('td button');
+  const [stale] = await Promise.all([
+    second.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/entries')),
+    second.getByRole('button', { name: 'Сохранить', exact: true }).click(),
+  ]);
+  assert.equal(stale.status(), 412);
+  await second.getByRole('alert').waitFor();
+  assert.equal(await second.inputValue('input[name=date]'), first);
+  assert.equal(await second.inputValue('[name=slotId]'), '3');
+  assert.equal(await second.inputValue('[name=roomId]'), '2');
+  await second.close();
+  console.log('T31. Устаревшая вкладка получила 412, дата, пара и аудитория сохранены OK');
   await link('Генерация');
   await visible('.choices input');
   for (const checkbox of await p.locator('.choices input').all()) {
@@ -198,7 +221,37 @@ try {
     .first()
     .click();
   await visible('.agenda .lesson');
+  const selectedDate = new URL(p.url()).searchParams.get('date');
+  assert(selectedDate);
+  const dayUrl = origin + '/calendar?view=day&date=' + selectedDate;
+  const sunday = new Date(Date.parse(first) + 6 * 86400000).toISOString().slice(0, 10);
+  await p.goto(origin + '/calendar?view=day&date=' + sunday);
+  await p.getByText('На этот день занятий нет', { exact: true }).waitFor();
+  assert.equal(await p.locator('.calendar .empty').count(), 1);
+  await p.goto(dayUrl + '&q=НетТакойДисциплины');
+  await p.getByText('По выбранным условиям занятий нет', { exact: true }).waitFor();
+  assert.equal(await p.locator('.calendar .empty').count(), 1);
+  await click('Сбросить фильтры');
+  await visible('.agenda .lesson');
+  await p.route('**/api/v1/calendar?*', (route) => route.abort(), { times: 1 });
+  await p.goto(origin + '/calendar?view=week&facultyId=3&course=2&date=' + selectedDate);
+  await p.getByText(/Не удалось связаться с сервером/).waitFor();
+  await click('Повторить');
+  await visible('.week .lesson');
+  console.log('T08. До публикации, свободный день, пустой поиск и повтор после сбоя OK');
+  const weekUrl = p.url();
+  const desktopCards = await p.locator('.week .lesson').allTextContents();
   await p.setViewportSize({ width: 360, height: 800 });
+  const mobileCard = p.locator('.mobileWeek .lesson').first();
+  await mobileCard.waitFor();
+  const cardText = await mobileCard.textContent();
+  assert(desktopCards.includes(cardText));
+  assert.equal(p.url(), weekUrl);
+  await mobileCard.click();
+  await visible('dialog form');
+  const lessonUrl = p.url();
+  await p.keyboard.press('Escape');
+  await p.waitForURL(weekUrl);
   await click('Экспорт');
   for (const [label, ext] of [
     ['Скачать PDF', 'pdf'],
@@ -217,11 +270,25 @@ try {
     ),
   );
   await p.keyboard.press('Escape');
-  await p.locator('.agenda .lesson').first().click();
-  await visible('dialog form');
+  await p.locator('dialog').waitFor({ state: 'detached' });
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= 360));
   await p.keyboard.press('Escape');
   await p.setViewportSize({ width: 1280, height: 820 });
+  const card = p.locator('.week .lesson').filter({ hasText: cardText }).first();
+  await p.keyboard.press('Tab');
+  await card.focus();
+  assert(
+    await card.evaluate(
+      (el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none',
+    ),
+  );
+  await p.keyboard.press('Enter');
+  await visible('dialog form');
+  assert.equal(p.url(), lessonUrl);
+  await p.keyboard.press('Escape');
+  await p.waitForURL(weekUrl);
+  assert(await p.evaluate(() => document.documentElement.scrollWidth <= 1280));
+  console.log('T30. Неделя, те же фильтры и карточка, видимый фокус на 1280 px OK');
   await p.route('**/calendar/export?*', (route) => route.fulfill({ status: 409 }), { times: 1 });
   await p.getByRole('button', { name: 'Экспорт' }).press('Enter');
   await p.getByRole('button', { name: 'Скачать PDF' }).press('Enter');

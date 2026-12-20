@@ -28,7 +28,8 @@
     "demo": "node database/demo.ts && npm run build && node backend/src/web.ts --demo",
     "demo:stop": "docker compose -p timetable-demo --env-file .env.demo stop db",
     "start": "npm run db:up && npm run build && node backend/src/web.ts",
-    "test:ui": "npm run build && node tests/ui.mjs"
+    "test:ui": "npm run build && node tests/ui.mjs",
+    "test:final": "npm run format:check && npm run db:check && npm run check && npm run test:ui"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
@@ -49,6 +50,7 @@
     "@types/pg": "^8.15.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",

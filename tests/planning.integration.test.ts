@@ -276,3 +276,23 @@ test('Поиск серии определяет семестр из дат и �
   assert.deepEqual(simple.data.freeRoomIds.sort(), ['2', '5']);
   await call('GET', path + ',2027-01-01', 422);
 });
+
+test('T09. А — преподаватель №19 недоступен 2 сентября и свободен 3 сентября', async () => {
+  const draft = await a.call('POST', 'schedules', 201, { groupId: '1', termId: '1' });
+  const url = 'schedules/' + draft.data.id;
+  const entry = (date: string) => ({ ...lecture, teacherId: '19', slotId: 5, pattern: once(date) });
+  const blocked = await a.call('POST', url + '/entries', 409, entry('2026-09-02'), draft.tag);
+  assert.equal(blocked.data.code, 'TEACHER_UNAVAILABLE');
+  const saved = await a.call('POST', url + '/entries', 201, entry('2026-09-03'), draft.tag);
+  await a.call('DELETE', url, 204, undefined, saved.tag);
+});
+
+test('T03. Студент не может прочитать черновик или включить его в экспорт', async () => {
+  const s = await draft('1');
+  const student = await b.login('student1', 'STUDENT');
+  await student('GET', s.url, 403);
+  const query = 'calendar/export?scope=mine&from=2026-08-31&to=2026-09-05&revision=1&format=pdf';
+  await student('GET', query + '&scheduleId=' + s.id, 400);
+  await student('GET', 'teachers/2/blocks?from=2026-08-31&to=2026-09-05', 403);
+  await call('DELETE', s.url, 204, undefined, s.tag);
+});

@@ -384,6 +384,15 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
       </button>
     );
   };
+  const emptyFilter =
+    !rows.length &&
+    !!(
+      f.q ||
+      f.buildingId ||
+      (scope !== 'teacher' && f.teacherId) ||
+      (scope !== 'room' && f.roomId) ||
+      (scope !== 'group' && (f.groupId || f.course || f.facultyId))
+    );
   const day = (d: string) => (
     <div className="agenda">
       {(l['time-slots'] as Row[]).map((t) => {
@@ -399,7 +408,9 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
           </div>
         ) : null;
       })}
-      {!rows.some((r) => r.date === d) && <p className="empty">На этот день занятий нет</p>}
+      {!emptyFilter && (view === 'day' || rows.length > 0) && !rows.some((r) => r.date === d) && (
+        <p className="empty">На этот день занятий нет</p>
+      )}
     </div>
   );
   const modes = [
@@ -587,7 +598,11 @@ function Grid({ u, l, params, set, nav, loc, filters, show, f, now, mine, term }
               <p className="empty">Расписание ещё не опубликовано</p>
             ) : (
               <>
-                {!rows.length && <p className="empty">По выбранным условиям занятий нет</p>}
+                {emptyFilter ? (
+                  <p className="empty">По выбранным условиям занятий нет</p>
+                ) : !rows.length && view !== 'day' ? (
+                  <p className="empty">За этот период занятий нет</p>
+                ) : null}
                 {view === 'week' && (
                   <>
                     <div className="week">

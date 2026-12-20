@@ -124,6 +124,29 @@ test('T29. Экспорт учитывает ревизию, права, гра�
   assert.equal((await read(day + '&q=19')).worksheets[0]!.rowCount, 5);
   const pdf = await a.student(file(week) + '&format=pdf');
   assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(pdf) });
+  try {
+    const doc = await task.promise;
+    const counts = new Map<string, number>();
+    let date = '';
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n);
+      const content = await page.getTextContent();
+      for (const item of content.items) {
+        if (!('str' in item)) continue;
+        const text = item.str.trim();
+        assert.doesNotMatch(text, /Заседание кафедры|Разовая замена/);
+        if (/^\d{2}\.\d{2}\.2026/.test(text)) date = text.slice(0, 10);
+        if (/^\d+ пара$/.test(text)) counts.set(date, (counts.get(date) ?? 0) + 1);
+      }
+    }
+    assert.deepEqual([...counts.values()], [3, 5, 4, 4, 4, 4]);
+    assert.equal(counts.get('31.08.2026'), 3);
+    assert.equal(counts.get('01.09.2026'), 5);
+  } finally {
+    await task.destroy();
+  }
   await a.student(query + week + '&format=pdf&revision=999999', 409);
   await a.student(query + week + '&format=pdf', 400);
   await b.student('calendar/export?scope=group&groupId=4&' + week + '&format=xlsx&revision=1', 404);
